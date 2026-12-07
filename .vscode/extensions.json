@@ -1,0 +1,10 @@
+{
+  // O VS Code sugere instalar estas extensões ao abrir a pasta do projeto
+  "recommendations": [
+    "vscjava.vscode-java-pack",
+    "vmware.vscode-boot-dev-pack",
+    "ms-azuretools.vscode-docker",
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode"
+  ]
+}

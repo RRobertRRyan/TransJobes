@@ -1,0 +1,13 @@
+# Quebras de linha padronizadas (LF no repositório); scripts do Windows mantêm CRLF
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# binários
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.ico binary
+*.bin binary
+*.xlsx binary

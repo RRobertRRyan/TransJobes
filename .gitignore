@@ -1,0 +1,53 @@
+# ================= Backend (Java 17 · Spring Boot · Maven)
+backend/target/
+*.class
+*.jar
+*.war
+*.log
+hs_err_pid*
+replay_pid*
+.mvn/wrapper/maven-wrapper.jar
+# configurações locais com credenciais reais (use variáveis de ambiente)
+application-local.yml
+application-local.properties
+application-prod.yml
+application-prod.properties
+
+# ================= Frontend (React · TypeScript · Vite)
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+*.tsbuildinfo
+.vite/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+# pesos do face-api (copiados no npm install)
+frontend/public/models/
+
+# ================= Variáveis de ambiente
+.env
+.env.*
+!.env.example
+# configuração do modo demonstração (sem segredos)
+!frontend/.env.demo
+
+# ================= IDE / editores
+.idea/
+*.iml
+*.iws
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/extensions.json
+.github/modernize/
+*.swp
+*~
+
+# ================= Sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini

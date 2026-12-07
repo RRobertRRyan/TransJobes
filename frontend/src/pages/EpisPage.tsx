@@ -1,0 +1,224 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Boxes, Download, HardHat, Plus, ShieldAlert, ShieldCheck, TrendingUp, Warehouse, X } from 'lucide-react';
+import { dashboardApi, epiApi, type EpiFiltro } from '@/api/services';
+import { mensagemErro } from '@/api/http';
+import { useCarregar } from '@/hooks/useCarregar';
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/components/ui/Toast';
+import KpiCard from '@/components/ui/KpiCard';
+import Card from '@/components/ui/Card';
+import DataTable, { type Coluna } from '@/components/ui/DataTable';
+import { Campo, ConfirmDialog, FormModal } from '@/components/ui/Modal';
+import { StatusBadge } from '@/components/ui/Badges';
+import { DonutChart, RankingChart } from '@/components/charts/Charts';
+import { CATEGORIAS, type Epi, type EpiForm } from '@/types';
+import { data, moeda, numero } from '@/utils/format';
+import { exportarXlsx } from '@/utils/xlsx';
+
+const VAZIO: EpiForm = {
+  codigo: '', descricao: '', categoria: CATEGORIAS[0], ca: '', validadeCa: '',
+  estoqueMinimo: 0, estoqueMaximo: 0, valorUnitario: 0, observacoes: '',
+};
+const STATUS_ROTULO: Record<string, string> = { ABAIXO_MINIMO: 'Abaixo do mínimo', OK: 'OK', ACIMA_MAXIMO: 'Acima do máximo' };
+
+export default function EpisPage() {
+  const { podeEditar } = useAuth();
+  const avisar = useToast();
+  // Links da Visão Geral: ?status=ABAIXO_MINIMO · ?ca=vencendo · ?item=<id> (abre um item) · ?editar=<id> (abre o formulário)
+  const [params, setParams] = useSearchParams();
+  const statusUrl = params.get('status');
+  const [filtro, setFiltro] = useState<EpiFiltro>(() => ({
+    busca: '', categoria: '', status: statusUrl === 'ABAIXO_MINIMO' || statusUrl === 'OK' || statusUrl === 'ACIMA_MAXIMO' ? statusUrl : '',
+  }));
+  useEffect(() => { // navegar de novo para a tela com outro ?status (ex.: clique no KPI estando aqui)
+    if (statusUrl === 'ABAIXO_MINIMO' || statusUrl === 'OK' || statusUrl === 'ACIMA_MAXIMO') setFiltro((f) => ({ ...f, status: statusUrl }));
+  }, [statusUrl]);
+  const caVencendo = params.get('ca') === 'vencendo';
+  const itemUrl = Number(params.get('item')) || null;
+  const editarUrl = Number(params.get('editar')) || null;
+  const limparParam = (...chaves: string[]) => setParams((p) => { chaves.forEach((c) => p.delete(c)); return p; }, { replace: true });
+  const lista = useCarregar(() => epiApi.listar(filtro), [filtro]);
+  const limiteCa = useMemo(() => { const d = new Date(); d.setDate(d.getDate() + 90); return d.toLocaleDateString('sv-SE'); }, []);
+  const linhas = useMemo(() => (lista.dados ?? [])
+    .filter((e) => !caVencendo || (!!e.validadeCa && e.validadeCa < limiteCa))
+    .filter((e) => !itemUrl || e.id === itemUrl)
+    .sort((a, b) => (caVencendo ? (a.validadeCa ?? '').localeCompare(b.validadeCa ?? '') : 0)), [lista.dados, caVencendo, itemUrl, limiteCa]);
+  const itemSel = itemUrl ? lista.dados?.find((e) => e.id === itemUrl) : null;
+  const dash = useCarregar(() => dashboardApi.estoque(filtro.categoria), [filtro.categoria]);
+
+  const [form, setForm] = useState<EpiForm>(VAZIO);
+  const [editando, setEditando] = useState<Epi | null>(null);
+  const [modal, setModal] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [excluir, setExcluir] = useState<Epi | null>(null);
+
+  const abrir = (epi?: Epi) => {
+    setEditando(epi ?? null);
+    setForm(epi ? { ...epi, ca: epi.ca ?? '', validadeCa: epi.validadeCa ?? '', observacoes: epi.observacoes ?? '' } : VAZIO);
+    setModal(true);
+  };
+  useEffect(() => { // ?editar=<id>: abre o formulário assim que a lista chegar
+    if (!editarUrl || !lista.dados) return;
+    const e = lista.dados.find((x) => x.id === editarUrl);
+    if (e && podeEditar) abrir(e);
+    limparParam('editar');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editarUrl, lista.dados]);
+  const set = <K extends keyof EpiForm>(k: K, v: EpiForm[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  async function salvar() {
+    setSalvando(true);
+    try {
+      const payload = { ...form, validadeCa: form.validadeCa || null };
+      if (editando) await epiApi.atualizar(editando.id, payload);
+      else await epiApi.criar(payload);
+      avisar(editando ? 'EPI atualizado.' : 'EPI cadastrado.');
+      setModal(false);
+      lista.recarregar(); dash.recarregar();
+    } catch (e) {
+      avisar(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function confirmarExclusao() {
+    if (!excluir) return;
+    try {
+      await epiApi.excluir(excluir.id);
+      avisar('EPI excluído.');
+      lista.recarregar(); dash.recarregar();
+    } catch (e) {
+      avisar(mensagemErro(e), true);
+    } finally {
+      setExcluir(null);
+    }
+  }
+
+  const colunas: Coluna<Epi>[] = [
+    { chave: 'codigo', titulo: 'Código', valor: (e) => Number(e.codigo) || e.codigo },
+    { chave: 'descricao', titulo: 'Descrição', render: (e) => <strong>{e.descricao}</strong> },
+    { chave: 'categoria', titulo: 'Categoria' },
+    { chave: 'ca', titulo: 'CA', render: (e) => e.ca ?? '—' },
+    { chave: 'validadeCa', titulo: 'Validade CA', render: (e) => (
+      <span style={{ color: e.caVencido ? 'var(--danger)' : e.validadeCa && e.validadeCa < limiteCa ? 'var(--warn-texto)' : undefined }}
+        title={e.caVencido ? 'CA vencido' : e.validadeCa && e.validadeCa < limiteCa ? 'CA vence em até 90 dias' : undefined}>
+        {data(e.validadeCa)}{e.caVencido ? ' · vencido' : ''}</span>) },
+    { chave: 'estoqueMinimo', titulo: 'Mín', numerica: true },
+    { chave: 'estoqueMaximo', titulo: 'Máx', numerica: true },
+    { chave: 'saldoAtual', titulo: 'Saldo', numerica: true, render: (e) => <strong>{numero(e.saldoAtual)}</strong> },
+    { chave: 'saldoReservado', titulo: 'Reservado OS', numerica: true, render: (e) => (e.saldoReservado
+      ? <span className="badge badge--info" title="Reservado para requisições de OS aguardando retirada">{numero(e.saldoReservado)}</span> : '—') },
+    { chave: 'saldoDisponivel', titulo: 'Disponível', numerica: true, render: (e) => numero(e.saldoDisponivel) },
+    { chave: 'valorUnitario', titulo: 'Valor unit.', numerica: true, render: (e) => moeda(e.valorUnitario) },
+    { chave: 'valorEmEstoque', titulo: 'Valor estoque', numerica: true, render: (e) => moeda(e.valorEmEstoque) },
+    { chave: 'status', titulo: 'Status', render: (e) => <StatusBadge status={e.status} /> },
+  ];
+
+  const d = dash.dados;
+  return (
+    <>
+      <div className="cabecalho-pagina">
+        <div>
+          <h2 style={{ margin: 0 }}>Estoque de EPIs e Uniformes</h2>
+          <p>Cadastro de itens, níveis mínimo/máximo e situação do estoque.</p>
+        </div>
+        {podeEditar && <button className="btn btn--primario" onClick={() => abrir()}><Plus size={16} /> Novo EPI</button>}
+      </div>
+
+      {d && (
+        <div className="kpis">
+          <KpiCard rotulo="Itens cadastrados" valor={numero(d.totalItens)} icone={HardHat} />
+          <KpiCard rotulo="Unidades em estoque" valor={numero(d.unidadesEmEstoque)} icone={Boxes} cor="var(--chart-2)" />
+          <KpiCard rotulo="Valor em estoque" valor={moeda(d.valorEmEstoque)} icone={Warehouse} />
+          <KpiCard rotulo="Abaixo do mínimo" valor={numero(d.abaixoMinimo)} icone={ShieldAlert} cor="var(--danger)" />
+          <KpiCard rotulo="Acima do máximo" valor={numero(d.acimaMaximo)} icone={TrendingUp} cor="var(--warn)" />
+          <KpiCard rotulo="CA vencido" valor={numero(d.caVencido)} icone={ShieldCheck} cor="var(--danger)" />
+        </div>
+      )}
+
+      {d && (
+        <div className="grade-2">
+          <Card titulo="Valor em estoque por categoria">
+            <RankingChart dados={d.valorPorCategoria} />
+          </Card>
+          <Card titulo="Situação dos itens">
+            <DonutChart campo="quantidade" dados={d.statusDistribuicao.map((s) => ({ ...s, nome: STATUS_ROTULO[s.nome] }))}
+              cores={['var(--danger)', 'var(--chart-1)', 'var(--warn)']} />
+          </Card>
+        </div>
+      )}
+
+      <Card semPadding>
+        <div className="filtros">
+          <Campo label="Buscar">
+            <input placeholder="Descrição, código ou CA" value={filtro.busca}
+              onChange={(e) => setFiltro({ ...filtro, busca: e.target.value })} />
+          </Campo>
+          <Campo label="Categoria">
+            <select value={filtro.categoria} onChange={(e) => setFiltro({ ...filtro, categoria: e.target.value })}>
+              <option value="">Todas</option>
+              {CATEGORIAS.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </Campo>
+          <Campo label="Status">
+            <select value={filtro.status} onChange={(e) => { setFiltro({ ...filtro, status: e.target.value as EpiFiltro['status'] }); limparParam('status'); }}>
+              <option value="">Todos</option>
+              <option value="ABAIXO_MINIMO">Abaixo do mínimo</option>
+              <option value="OK">OK</option>
+              <option value="ACIMA_MAXIMO">Acima do máximo</option>
+            </select>
+          </Campo>
+          <button className="btn" style={{ marginLeft: 'auto' }}
+            onClick={() => exportarXlsx('estoque-epis', linhas.map((e) => ({
+              'Código': e.codigo, 'Descrição': e.descricao, 'Categoria': e.categoria, 'CA': e.ca, 'Validade do CA': e.validadeCa,
+              'Estoque mínimo': e.estoqueMinimo, 'Estoque máximo': e.estoqueMaximo, 'Saldo': e.saldoAtual,
+              'Reservado p/ OS': e.saldoReservado, 'Disponível': e.saldoDisponivel, 'Valor unitário': e.valorUnitario,
+              'Valor em estoque': e.valorEmEstoque, 'Situação': STATUS_ROTULO[e.status],
+            })), { aba: 'Estoque de EPIs' })}>
+            <Download size={16} /> Exportar Excel
+          </button>
+        </div>
+        {(caVencendo || itemUrl) && (
+          <div className="filtro-ativo">
+            {caVencendo && (
+              <span className="chip-filtro">CA vencido ou vencendo em até 90 dias · {numero(linhas.length)}
+                <button type="button" aria-label="Remover filtro de CA" onClick={() => limparParam('ca')}><X size={14} /></button></span>
+            )}
+            {itemUrl && (
+              <span className="chip-filtro">Item: {itemSel?.descricao ?? `#${itemUrl}`}
+                <button type="button" aria-label="Mostrar todos os itens" onClick={() => limparParam('item')}><X size={14} /></button></span>
+            )}
+          </div>
+        )}
+        <DataTable colunas={colunas} dados={linhas}
+          onEditar={podeEditar ? abrir : undefined}
+          onExcluir={podeEditar ? setExcluir : undefined} />
+      </Card>
+
+      <FormModal titulo={editando ? `Editar EPI · ${editando.descricao}` : 'Novo EPI'} aberto={modal}
+        salvando={salvando} onFechar={() => setModal(false)} onSalvar={salvar}>
+        <Campo label="Código *"><input required value={form.codigo} onChange={(e) => set('codigo', e.target.value)} /></Campo>
+        <Campo label="Categoria *">
+          <select value={form.categoria} onChange={(e) => set('categoria', e.target.value)}>
+            {CATEGORIAS.map((c) => <option key={c}>{c}</option>)}
+          </select>
+        </Campo>
+        <Campo label="Descrição *" inteiro><input required value={form.descricao} onChange={(e) => set('descricao', e.target.value)} /></Campo>
+        <Campo label="CA (Certificado de Aprovação)"><input value={form.ca ?? ''} onChange={(e) => set('ca', e.target.value)} /></Campo>
+        <Campo label="Validade do CA"><input type="date" value={form.validadeCa ?? ''} onChange={(e) => set('validadeCa', e.target.value)} /></Campo>
+        <Campo label="Estoque mínimo *"><input type="number" min={0} required value={form.estoqueMinimo} onChange={(e) => set('estoqueMinimo', Number(e.target.value))} /></Campo>
+        <Campo label="Estoque máximo *"><input type="number" min={0} required value={form.estoqueMaximo} onChange={(e) => set('estoqueMaximo', Number(e.target.value))} /></Campo>
+        <Campo label="Valor unitário (R$) *"><input type="number" min={0} step="0.01" required value={form.valorUnitario} onChange={(e) => set('valorUnitario', Number(e.target.value))} /></Campo>
+        <Campo label="Saldo atual">
+          <input disabled value={editando ? editando.saldoAtual : 0} title="O saldo é alterado pelas entradas e saídas" />
+        </Campo>
+        <Campo label="Observações" inteiro><textarea rows={2} value={form.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} /></Campo>
+      </FormModal>
+
+      <ConfirmDialog aberto={!!excluir} onCancelar={() => setExcluir(null)} onConfirmar={confirmarExclusao}
+        mensagem={<>Excluir o EPI <strong>{excluir?.descricao}</strong>? O histórico de movimentações será mantido.</>} />
+    </>
+  );
+}

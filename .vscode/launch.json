@@ -1,0 +1,14 @@
+{
+  // Aba "Run and Debug" (Ctrl+Shift+D): escolha a configuração e aperte F5
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Backend · Spring Boot",
+      "request": "launch",
+      "mainClass": "br.com.transjobes.epi.TransjobesEpiApplication",
+      "projectName": "transjobes-epi",
+      "cwd": "${workspaceFolder}/backend"
+    }
+  ]
+}
