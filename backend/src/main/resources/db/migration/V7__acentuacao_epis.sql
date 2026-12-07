@@ -10,7 +10,6 @@ UPDATE epi SET descricao = CONCAT('Garrafa Térmica 5L', SUBSTRING(descricao, 19
 UPDATE epi SET descricao = CONCAT('Jugular p/ Capacete', SUBSTRING(descricao, 19)) WHERE BINARY LEFT(descricao, 18) = BINARY 'Jugular P/Capacete';
 UPDATE epi SET descricao = CONCAT('Lente p/ Solda Retangular', SUBSTRING(descricao, 25)) WHERE BINARY LEFT(descricao, 24) = BINARY 'Lente P/Solda Retangular';
 UPDATE epi SET descricao = CONCAT('Luva Algodão PVC', SUBSTRING(descricao, 17)) WHERE BINARY LEFT(descricao, 16) = BINARY 'Luva Algodao PVC';
-UPDATE epi SET descricao = CONCAT('Luva Anti-Vibração', SUBSTRING(descricao, 19)) WHERE BINARY LEFT(descricao, 18) = BINARY 'Luva Anti-Vibracao';
 UPDATE epi SET descricao = CONCAT('Luva Nitrílica', SUBSTRING(descricao, 15)) WHERE BINARY LEFT(descricao, 14) = BINARY 'Luva Nitrilica';
 UPDATE epi SET descricao = CONCAT('Macacão com Faixa Refletiva', SUBSTRING(descricao, 28)) WHERE BINARY LEFT(descricao, 27) = BINARY 'Macacão Com Faixa Refletiva';
 UPDATE epi SET descricao = CONCAT('Máscara PFF2', SUBSTRING(descricao, 13)) WHERE BINARY LEFT(descricao, 12) = BINARY 'Mascara PFF2';
