@@ -85,7 +85,8 @@ public class SecurityConfig {
 
     /**
      * Lê CORS_ORIGINS de forma tolerante: separa por vírgula, ponto e vírgula ou espaço, remove aspas
-     * e a barra final ("https://site.vercel.app/" vira "https://site.vercel.app"), ignora itens vazios.
+     * e a barra final ("https://site.vercel.app/" vira "https://site.vercel.app"), ignora itens vazios e
+     * completa o protocolo que faltar ("site.vercel.app" vira "https://site.vercel.app").
      * Aceita curinga de subdomínio, ex.: https://*.vercel.app (prévias da Vercel).
      */
     static List<String> origensPermitidas(String valor) {
@@ -93,6 +94,8 @@ public class SecurityConfig {
         return Arrays.stream(valor.split("[,;\\s]+"))
                 .map(o -> o.trim().replaceAll("^[\"']+|[\"']+$", "").replaceAll("/+$", ""))
                 .filter(o -> !o.isEmpty())
+                // "trans-jobes.vercel.app" sem protocolo: assume https (localhost: http)
+                .map(o -> o.contains("://") ? o : (o.startsWith("localhost") ? "http://" : "https://") + o)
                 .distinct()
                 .toList();
     }

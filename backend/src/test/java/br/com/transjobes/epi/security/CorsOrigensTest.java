@@ -13,6 +13,12 @@ class CorsOrigensTest {
     }
 
     @Test
+    void semProtocoloAssumeHttps() {
+        assertThat(SecurityConfig.origensPermitidas("trans-jobes.vercel.app, localhost:5173"))
+                .containsExactly("https://trans-jobes.vercel.app", "http://localhost:5173");
+    }
+
+    @Test
     void vazioOuNuloNaoLibera() {
         assertThat(SecurityConfig.origensPermitidas(null)).isEmpty();
         assertThat(SecurityConfig.origensPermitidas(" , ")).isEmpty();
