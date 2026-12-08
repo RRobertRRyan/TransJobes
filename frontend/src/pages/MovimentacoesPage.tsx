@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { DollarSign, Download, FileText, Hash, Package, Plus, Printer, Receipt } from 'lucide-react';
-import { dashboardApi, epiApi, funcionarioApi, movimentacaoApi, requisicaoApi } from '@/api/services';
-import { mensagemErro } from '@/api/http';
+import { DollarSign, Download, FileText, Hash, Package, Plus, Printer, Receipt, Upload } from 'lucide-react';
+import { dashboardApi, epiApi, funcionarioApi, movimentacaoApi, planilhaApi, requisicaoApi } from '@/api/services';
+import { MODO_DEMO, mensagemErro } from '@/api/http';
+import ModalImportacaoPlanilha from '@/components/ui/ModalImportacaoPlanilha';
+import { Modal } from '@/components/ui/Modal';
 import { useCarregar } from '@/hooks/useCarregar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
@@ -13,7 +15,7 @@ import { Campo, ConfirmDialog, FormModal } from '@/components/ui/Modal';
 import { TipoBadge } from '@/components/ui/Badges';
 import PeriodoFiltro, { periodoPadrao } from '@/components/ui/PeriodoFiltro';
 import { ColunasMensaisChart, DonutChart, RankingChart, TendenciaChart } from '@/components/charts/Charts';
-import { CATEGORIAS, TIPO_LABEL, type Movimentacao, type MovimentacaoForm, type TipoMovimentacao } from '@/types';
+import { CATEGORIAS, EQUIPES, TIPO_LABEL, type Movimentacao, type MovimentacaoForm, type TipoMovimentacao } from '@/types';
 import { data, hojeISO, moeda, numero } from '@/utils/format';
 import { exportarXlsx } from '@/utils/xlsx';
 import { imprimirComprovante } from '@/components/requisicao/ComprovanteRetirada';
@@ -68,6 +70,24 @@ export default function MovimentacoesPage({ modo }: { modo: Modo }) {
   const [modal, setModal] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [excluir, setExcluir] = useState<Movimentacao | null>(null);
+  const [importar, setImportar] = useState(false);
+  const [exportarAberto, setExportarAberto] = useState(false);
+  const [exportando, setExportando] = useState(false);
+
+  const exportarLocal = () => exportarXlsx(modo, (lista.dados ?? []).map(paraPlanilha), { aba: entradas ? 'Entradas' : 'Saídas' });
+  /** Relatório do servidor: filtros da tela + (saídas) setor/equipe e encarregado solicitante. */
+  async function exportarPlanilha(extra: { setor?: string; encarregadoId?: number } = {}) {
+    setExportando(true);
+    try {
+      if (MODO_DEMO) exportarLocal();
+      else await planilhaApi.exportarMovimentacoes({ ...filtro, ...extra });
+      setExportarAberto(false);
+    } catch (e) {
+      avisar(mensagemErro(e), true);
+    } finally {
+      setExportando(false);
+    }
+  }
   const set = <K extends keyof MovimentacaoForm>(k: K, v: MovimentacaoForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   const epiSel = useMemo(() => epis.dados?.find((e) => e.id === form.epiId), [epis.dados, form.epiId]);
 
@@ -165,9 +185,16 @@ export default function MovimentacoesPage({ modo }: { modo: Modo }) {
             : 'Entregas a funcionários, devoluções e baixas (descarte do item usado).'}</p>
         </div>
         {podeEditar && (
-          <button className="btn btn--primario" onClick={() => abrir()}>
-            <Plus size={16} /> {entradas ? 'Nova entrada' : 'Nova saída'}
-          </button>
+          <div className="acoes-cabecalho">
+            {entradas && <button className="btn" onClick={() => setImportar(true)}><Upload size={16} /> Importar entrada via planilha</button>}
+            <button className="btn" disabled={exportando}
+              onClick={() => (entradas ? exportarPlanilha() : setExportarAberto(true))}>
+              <Download size={16} /> {exportando && entradas ? 'Gerando…' : 'Exportar planilha'}
+            </button>
+            <button className="btn btn--primario" onClick={() => abrir()}>
+              <Plus size={16} /> {entradas ? 'Nova entrada' : 'Nova saída'}
+            </button>
+          </div>
         )}
       </div>
 
@@ -249,10 +276,11 @@ export default function MovimentacoesPage({ modo }: { modo: Modo }) {
             <input placeholder={entradas ? 'EPI, NF ou fornecedor' : 'EPI ou funcionário'} value={busca}
               onChange={(e) => setBusca(e.target.value)} />
           </Campo>
-          <button className="btn" style={{ marginLeft: 'auto' }}
-            onClick={() => exportarXlsx(modo, (lista.dados ?? []).map(paraPlanilha), { aba: entradas ? 'Entradas' : 'Saídas' })}>
-            <Download size={16} /> Exportar Excel
-          </button>
+          {!podeEditar && (
+            <button className="btn" style={{ marginLeft: 'auto' }} onClick={exportarLocal}>
+              <Download size={16} /> Exportar Excel
+            </button>
+          )}
         </div>
         <DataTable colunas={colunas} dados={lista.dados ?? []}
           acoesExtras={(m) => (m.requisicaoId ? (
@@ -322,9 +350,61 @@ export default function MovimentacoesPage({ modo }: { modo: Modo }) {
         </Campo>
       </FormModal>
 
+      {podeEditar && entradas && (
+        <ModalImportacaoPlanilha modulo="entradas" aberto={importar} onFechar={() => setImportar(false)}
+          onImportado={() => { lista.recarregar(); dash.recarregar(); epis.recarregar(); }} />
+      )}
+      {podeEditar && !entradas && (
+        <ModalExportarSaidas aberto={exportarAberto} exportando={exportando} onFechar={() => setExportarAberto(false)}
+          periodo={`${data(periodo.inicio)} a ${data(periodo.fim)}`} tipos={tipos.map((t) => TIPO_LABEL[t]).join(', ')}
+          onExportar={exportarPlanilha} />
+      )}
+
       <ConfirmDialog aberto={!!excluir} onCancelar={() => setExcluir(null)} onConfirmar={confirmarExclusao}
         mensagem={<>Excluir {excluir && TIPO_LABEL[excluir.tipo].toLowerCase()} de <strong>{excluir?.quantidade}× {excluir?.epiDescricao}</strong>
           {excluir?.funcionarioNome ? <> para {excluir.funcionarioNome}</> : null}? O saldo do estoque será estornado.</>} />
     </>
+  );
+}
+
+/** Relatório de saídas: período e filtros da tela + setor/equipe e encarregado que solicitou. */
+function ModalExportarSaidas({ aberto, exportando, periodo, tipos, onFechar, onExportar }: {
+  aberto: boolean; exportando: boolean; periodo: string; tipos: string; onFechar: () => void;
+  onExportar: (extra: { setor?: string; encarregadoId?: number }) => void;
+}) {
+  const [setor, setSetor] = useState('');
+  const [encarregadoId, setEncarregadoId] = useState('');
+  const setores = useCarregar(() => (aberto ? requisicaoApi.setores() : Promise.resolve([] as string[])), [aberto]);
+  const encarregados = useCarregar(() => (aberto ? planilhaApi.encarregados() : Promise.resolve([])), [aberto]);
+  const opcoesSetor = useMemo(() => [...new Set([...EQUIPES, ...(setores.dados ?? [])])].sort(), [setores.dados]);
+  return (
+    <Modal titulo="Exportar relatório de saídas" aberto={aberto} onFechar={onFechar}
+      rodape={<>
+        <button className="btn" onClick={onFechar}>Cancelar</button>
+        <button className="btn btn--primario" disabled={exportando}
+          onClick={() => onExportar({ setor: setor || undefined, encarregadoId: encarregadoId ? Number(encarregadoId) : undefined })}>
+          <Download size={16} /> {exportando ? 'Gerando…' : 'Exportar .xlsx'}
+        </button>
+      </>}>
+      <div className="form-grade">
+        <Campo label="Setor / equipe">
+          <select value={setor} onChange={(e) => setSetor(e.target.value)}>
+            <option value="">Todos</option>
+            {opcoesSetor.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </Campo>
+        <Campo label="Encarregado solicitante">
+          <select value={encarregadoId} onChange={(e) => setEncarregadoId(e.target.value)}>
+            <option value="">Todos</option>
+            {encarregados.dados?.map((u) => <option key={u.id} value={u.id}>{u.nome}{u.setor ? ` · ${u.setor}` : ''}</option>)}
+          </select>
+        </Campo>
+      </div>
+      <p className="importacao__dica" style={{ marginTop: 12 }}>
+        Também valem os filtros da tela: período {periodo}, tipos ({tipos}), EPI, funcionário, categoria e busca.
+        O arquivo traz data, item, quantidade, valor unitário e total, colaborador, setor/equipe, encarregado solicitante
+        e se a solicitação tinha foto anexada.
+      </p>
+    </Modal>
   );
 }

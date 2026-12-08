@@ -18,5 +18,8 @@ public interface MovimentacaoRepository extends JpaRepository<Movimentacao, Long
 
     boolean existsByEpiId(Long epiId);
 
+    /** Importação de entradas: a mesma NF/documento não pode ser lançada duas vezes para o mesmo item. */
+    boolean existsByTipoAndEpiIdAndDocumentoIgnoreCase(br.com.transjobes.epi.model.TipoMovimentacao tipo, Long epiId, String documento);
+
     boolean existsByFuncionarioId(Long funcionarioId);
 }

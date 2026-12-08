@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { ClipboardList, DollarSign, Download, Plus, ScanFace, UserCheck, UserX, Users } from 'lucide-react';
-import { dashboardApi, funcionarioApi } from '@/api/services';
-import { mensagemErro } from '@/api/http';
+import { ClipboardList, DollarSign, Download, Plus, ScanFace, Upload, UserCheck, UserX, Users } from 'lucide-react';
+import { dashboardApi, funcionarioApi, planilhaApi } from '@/api/services';
+import { MODO_DEMO, mensagemErro } from '@/api/http';
+import ModalImportacaoPlanilha from '@/components/ui/ModalImportacaoPlanilha';
 import { useCarregar } from '@/hooks/useCarregar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
@@ -13,7 +14,7 @@ import { AtivoBadge, TipoBadge } from '@/components/ui/Badges';
 import PeriodoFiltro, { periodoPadrao } from '@/components/ui/PeriodoFiltro';
 import { DonutChart, RankingChart } from '@/components/charts/Charts';
 import BiometriaModal from '@/components/biometria/BiometriaModal';
-import type { Funcionario, FuncionarioForm, Movimentacao } from '@/types';
+import { EQUIPES, type Funcionario, type FuncionarioForm, type Movimentacao } from '@/types';
 import { data, moeda, numero } from '@/utils/format';
 import { exportarXlsx } from '@/utils/xlsx';
 
@@ -41,6 +42,26 @@ export default function FuncionariosPage() {
   const [excluir, setExcluir] = useState<Funcionario | null>(null);
   const [ficha, setFicha] = useState<{ f: Funcionario; itens: Movimentacao[] } | null>(null);
   const [biometria, setBiometria] = useState<Funcionario | null>(null);
+  const [importar, setImportar] = useState(false);
+  const [exportando, setExportando] = useState(false);
+
+  const exportarLocal = () => exportarXlsx('funcionarios', (lista.dados ?? []).map((f) => ({
+    'Matrícula': f.matricula, 'Nome': f.nome, 'Cargo': f.cargo, 'Setor': f.setor, 'Admissão': f.dataAdmissao,
+    'Itens recebidos': f.itensRecebidos, 'Custo total': f.custoTotal, 'Última retirada': f.ultimaRetirada,
+    'Biometria facial': f.biometriaCadastrada ? 'Cadastrada' : 'Pendente', 'Situação': f.ativo ? 'Ativo' : 'Inativo',
+  })), { aba: 'Funcionários' });
+  // relatório do servidor com os filtros ativos (busca, cargo e situação)
+  async function exportarPlanilha() {
+    setExportando(true);
+    try {
+      if (MODO_DEMO) exportarLocal();
+      else await planilhaApi.exportarColaboradores({ busca, cargo, ativo: situacao === '' ? '' : situacao === 'true' });
+    } catch (e) {
+      avisar(mensagemErro(e), true);
+    } finally {
+      setExportando(false);
+    }
+  }
   const set = <K extends keyof FuncionarioForm>(k: K, v: FuncionarioForm[K]) => setForm((x) => ({ ...x, [k]: v }));
 
   const abrir = (f?: Funcionario) => {
@@ -110,7 +131,15 @@ export default function FuncionariosPage() {
           <h2 style={{ margin: 0 }}>Funcionários</h2>
           <p>Cadastro de colaboradores, ficha individual de EPI e custo por pessoa.</p>
         </div>
-        {podeEditar && <button className="btn btn--primario" onClick={() => abrir()}><Plus size={16} /> Novo funcionário</button>}
+        {podeEditar && (
+          <div className="acoes-cabecalho">
+            <button className="btn" onClick={() => setImportar(true)}><Upload size={16} /> Importar colaboradores</button>
+            <button className="btn" onClick={exportarPlanilha} disabled={exportando}>
+              <Download size={16} /> {exportando ? 'Gerando…' : 'Exportar planilha'}
+            </button>
+            <button className="btn btn--primario" onClick={() => abrir()}><Plus size={16} /> Novo funcionário</button>
+          </div>
+        )}
       </div>
 
       <div className="card filtros">
@@ -155,14 +184,11 @@ export default function FuncionariosPage() {
               <option value="">Todos</option>
             </select>
           </Campo>
-          <button className="btn" style={{ marginLeft: 'auto' }}
-            onClick={() => exportarXlsx('funcionarios', (lista.dados ?? []).map((f) => ({
-              'Matrícula': f.matricula, 'Nome': f.nome, 'Cargo': f.cargo, 'Setor': f.setor, 'Admissão': f.dataAdmissao,
-              'Itens recebidos': f.itensRecebidos, 'Custo total': f.custoTotal, 'Última retirada': f.ultimaRetirada,
-              'Biometria facial': f.biometriaCadastrada ? 'Cadastrada' : 'Pendente', 'Situação': f.ativo ? 'Ativo' : 'Inativo',
-            })), { aba: 'Funcionários' })}>
-            <Download size={16} /> Exportar Excel
-          </button>
+          {!podeEditar && (
+            <button className="btn" style={{ marginLeft: 'auto' }} onClick={exportarLocal}>
+              <Download size={16} /> Exportar Excel
+            </button>
+          )}
         </div>
         <DataTable colunas={colunas} dados={lista.dados ?? []}
           acoesExtras={(f) => (
@@ -188,7 +214,11 @@ export default function FuncionariosPage() {
           <input required list="cargos" value={form.cargo} onChange={(e) => set('cargo', e.target.value)} />
           <datalist id="cargos">{cargos.map((c) => <option key={c} value={c} />)}</datalist>
         </Campo>
-        <Campo label="Setor"><input value={form.setor ?? ''} onChange={(e) => set('setor', e.target.value)} /></Campo>
+        <Campo label="Setor / equipe">
+          <input list="equipes-encarregados" value={form.setor ?? ''} onChange={(e) => set('setor', e.target.value)} />
+          {/* o setor igual ao da equipe coloca o colaborador sob o encarregado dela */}
+          <datalist id="equipes-encarregados">{EQUIPES.map((e) => <option key={e} value={e} />)}</datalist>
+        </Campo>
         <Campo label="Data de admissão"><input type="date" value={form.dataAdmissao ?? ''} onChange={(e) => set('dataAdmissao', e.target.value)} /></Campo>
         <Campo label="Situação">
           <select value={String(form.ativo)} onChange={(e) => set('ativo', e.target.value === 'true')}>
@@ -200,6 +230,11 @@ export default function FuncionariosPage() {
       </FormModal>
 
       <BiometriaModal funcionario={biometria} onFechar={() => setBiometria(null)} onAtualizado={recarregarTudo} />
+
+      {podeEditar && (
+        <ModalImportacaoPlanilha modulo="colaboradores" aberto={importar} onFechar={() => setImportar(false)}
+          onImportado={() => { lista.recarregar(); dash.recarregar(); }} />
+      )}
 
       <ConfirmDialog aberto={!!excluir} onCancelar={() => setExcluir(null)} onConfirmar={confirmarExclusao}
         mensagem={excluir && (excluir.itensRecebidos > 0

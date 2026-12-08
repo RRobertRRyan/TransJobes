@@ -1,0 +1,27 @@
+# Perfil de DESENVOLVIMENTO LOCAL. Ative com SPRING_PROFILES_ACTIVE=dev (o launch.json do VS Code já ativa).
+# Valores públicos, só para a máquina do desenvolvedor: NUNCA use este perfil em produção.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/transjobes_epi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Sao_Paulo&characterEncoding=UTF-8}
+    username: ${DB_USER:transjobes}
+    password: ${DB_PASSWORD:transjobes123}
+
+app:
+  jwt:
+    secret: dHJhbnNqb2Jlcy1lcGktY2hhdmUtc2VjcmV0YS1kZS1kZXNlbnZvbHZpbWVudG8tMjAyNg==
+  cors:
+    allowed-origins: http://localhost:5173,http://localhost:5174
+  biometria:
+    chave: dHJhbnNqb2Jlcy1iaW9tZXRyaWEtY2hhdmUtZGV2LTI=
+  admin:
+    senha: admin123
+  encarregados:
+    thiago-senha: ${ENCARREGADO_THIAGO_SENHA:encarregado123}
+    francineuto-senha: ${ENCARREGADO_FRANCINEUTO_SENHA:encarregado123}
+    inocencia-senha: ${ENCARREGADO_INOCENCIA_SENHA:encarregado123}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

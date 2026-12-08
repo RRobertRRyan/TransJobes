@@ -24,4 +24,11 @@ public class AuthController {
     public AuthDTO.UsuarioResponse me(Authentication auth) {
         return service.me(auth.getName());
     }
+
+    /** Troca da própria senha (exige a senha atual). */
+    @PutMapping("/senha")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void trocarSenha(Authentication auth, @Valid @RequestBody AuthDTO.TrocaSenhaRequest req) {
+        service.trocarSenha(auth.getName(), req);
+    }
 }

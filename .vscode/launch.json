@@ -8,7 +8,9 @@
       "request": "launch",
       "mainClass": "br.com.transjobes.epi.TransjobesEpiApplication",
       "projectName": "transjobes-epi",
-      "cwd": "${workspaceFolder}/backend"
+      "cwd": "${workspaceFolder}/backend",
+      // perfil de desenvolvimento: senhas/chaves locais de application-dev.yml
+      "env": { "SPRING_PROFILES_ACTIVE": "dev" }
     }
   ]
 }

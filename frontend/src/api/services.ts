@@ -5,13 +5,15 @@ import type {
 } from '@/types';
 import type { Diario, DiarioForm, OrdemForm, OrdemServico, PainelFrota, Veiculo, VeiculoForm } from '@/types/frota';
 import type {
-  CapturaFacial, LogBiometria, NovaRequisicao, Requisicao, ResultadoRetirada, StatusBiometria, StatusRequisicao,
+  CapturaFacial, LogBiometria, NovaRequisicao, NovaSolicitacaoEquipe, Requisicao, ResultadoRetirada, StatusBiometria, StatusRequisicao,
 } from '@/types/requisicao';
+import type { EncarregadoResumo, ModuloImportacao, ResultadoImportacao } from '@/types/planilha';
 
 export const authApi = {
   login: (email: string, senha: string) =>
     http.post<LoginResponse>('/auth/login', { email, senha }).then((r) => r.data),
   me: () => http.get<Usuario>('/auth/me').then((r) => r.data),
+  trocarSenha: (senhaAtual: string, novaSenha: string) => http.put('/auth/senha', { senhaAtual, novaSenha }),
 };
 
 /** Fábrica de CRUD REST: listar, criar, atualizar (salvar) e excluir. */
@@ -50,8 +52,20 @@ export const ordemApi = crud<OrdemServico, OrdemPayload>('/frota/ordens');
 
 // ---------------------------------------------------------------- Requisições de materiais / retirada
 export const requisicaoApi = {
-  listar: (f: { status?: StatusRequisicao | ''; ordemId?: number } = {}) =>
+  /** equipe=true: só solicitações de equipe (sem OS). Para o encarregado o servidor impõe a equipe dele. */
+  listar: (f: { status?: StatusRequisicao | ''; ordemId?: number; setor?: string; equipe?: boolean; inicio?: string; fim?: string } = {}) =>
     http.get<Requisicao[]>('/requisicoes', { params: params(f) }).then((r) => r.data),
+  setores: () => http.get<string[]>('/requisicoes/setores').then((r) => r.data),
+  /** Solicitação de equipe + fotos numa única requisição multipart (parte "dados" em JSON + partes "fotos"). */
+  solicitar: (d: NovaSolicitacaoEquipe, fotos: File[]) => {
+    const fd = new FormData();
+    fd.append('dados', new Blob([JSON.stringify(d)], { type: 'application/json' }));
+    fotos.forEach((f) => fd.append('fotos', f, f.name));
+    return http.post<Requisicao>('/requisicoes/solicitacao', fd).then((r) => r.data);
+  },
+  /** Foto anexada (com o token): devolve um Blob para exibir via URL.createObjectURL. */
+  anexo: (id: number, anexoId: number) =>
+    http.get<Blob>(`/requisicoes/${id}/anexos/${anexoId}`, { responseType: 'blob' }).then((r) => r.data),
   buscar: (id: number) => http.get<Requisicao>(`/requisicoes/${id}`).then((r) => r.data),
   auditoria: (id: number) => http.get<LogBiometria[]>(`/requisicoes/${id}/auditoria`).then((r) => r.data),
   cancelar: (id: number, motivo?: string) => http.post<Requisicao>(`/requisicoes/${id}/cancelar`, { motivo }).then((r) => r.data),
@@ -89,4 +103,61 @@ export const dashboardApi = {
     http.get<DashMovimentos>('/dashboard/movimentacoes', { params: params(f) }).then((r) => r.data),
   funcionarios: (f: Filtro) =>
     http.get<DashFuncionarios>('/dashboard/funcionarios', { params: params(f) }).then((r) => r.data),
+};
+
+// ---------------------------------------------------------------- Planilhas (importação / exportação .xlsx)
+export type FiltroExportEstoque = { busca?: string; categoria?: string; status?: StatusEstoque | '' };
+export type FiltroExportColaboradores = { busca?: string; cargo?: string; ativo?: boolean | ''; setor?: string };
+export type FiltroExportMovimentacoes = Filtro & { busca?: string; setor?: string; encarregadoId?: number };
+
+/** Respostas de erro de requisições blob chegam como Blob: converte para JSON para o mensagemErro funcionar. */
+async function erroDeBlob(e: unknown): Promise<never> {
+  const err = e as { response?: { data?: unknown } };
+  if (err.response?.data instanceof Blob) {
+    try { err.response.data = JSON.parse(await err.response.data.text()); } catch { /* mantém */ }
+  }
+  throw e;
+}
+
+/** Salva o .xlsx com o nome enviado pelo servidor (Content-Disposition) ou o nome padrão. */
+export function salvarArquivo(blob: Blob, nome: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function nomeDoArquivo(cabecalho: unknown, padrao: string) {
+  const v = String(cabecalho ?? '');
+  const utf = /filename\*=UTF-8''([^;]+)/i.exec(v);
+  if (utf) return decodeURIComponent(utf[1]);
+  const simples = /filename="?([^";]+)"?/i.exec(v);
+  return simples ? simples[1] : padrao;
+}
+
+async function baixar(url: string, filtro: object, padrao: string) {
+  try {
+    const r = await http.get<Blob>(url, { params: params(filtro), responseType: 'blob' });
+    salvarArquivo(r.data, nomeDoArquivo(r.headers['content-disposition'], padrao));
+  } catch (e) {
+    return erroDeBlob(e);
+  }
+}
+
+const hoje = () => new Date().toLocaleDateString('sv-SE');
+
+export const planilhaApi = {
+  baixarModelo: (modulo: ModuloImportacao) => baixar(`/planilhas/${modulo}/modelo`, {}, `modelo-importacao-${modulo}.xlsx`),
+  importar: (modulo: ModuloImportacao, arquivo: File) => {
+    const fd = new FormData();
+    fd.append('arquivo', arquivo);
+    return http.post<ResultadoImportacao>(`/planilhas/${modulo}/importar`, fd).then((r) => r.data);
+  },
+  exportarEstoque: (f: FiltroExportEstoque) => baixar('/planilhas/estoque/exportar', f, `estoque-${hoje()}.xlsx`),
+  exportarColaboradores: (f: FiltroExportColaboradores) => baixar('/planilhas/colaboradores/exportar', f, `colaboradores-${hoje()}.xlsx`),
+  exportarMovimentacoes: (f: FiltroExportMovimentacoes) => baixar('/planilhas/movimentacoes/exportar', f, `movimentacoes-${hoje()}.xlsx`),
+  encarregados: () => http.get<EncarregadoResumo[]>('/planilhas/encarregados').then((r) => r.data),
 };

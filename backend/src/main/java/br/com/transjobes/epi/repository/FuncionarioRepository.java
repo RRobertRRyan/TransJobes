@@ -13,6 +13,13 @@ public interface FuncionarioRepository extends JpaRepository<Funcionario, Long> 
 
     boolean existsByCpfAndIdNot(String cpf, Long id);
 
+    /** Importação de colaboradores: a matrícula é a chave. */
+    java.util.Optional<Funcionario> findByMatricula(String matricula);
+
+    /** CPF já cadastrado em outro colaborador, com ou sem máscara. */
+    @Query("select count(f) > 0 from Funcionario f where f.id <> :id and (f.cpf = :formatado or f.cpf = :digitos)")
+    boolean cpfEmUso(@Param("formatado") String formatado, @Param("digitos") String digitos, @Param("id") Long id);
+
     @Query("""
            select f from Funcionario f
             where (:ativo is null or f.ativo = :ativo)

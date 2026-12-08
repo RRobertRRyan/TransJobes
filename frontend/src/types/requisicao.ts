@@ -1,5 +1,17 @@
 export type StatusRequisicao = 'SOLICITADA' | 'AGUARDANDO_RETIRADA' | 'RETIRADO' | 'CANCELADA' | 'REJEITADA';
 export type MetodoValidacao = 'FACIAL' | 'CONTINGENCIA';
+/** ENTREGA: primeira entrega/necessidade nova · TROCA: substituição de EPI desgastado/danificado. */
+export type TipoRequisicao = 'ENTREGA' | 'TROCA';
+export const TIPO_REQ_LABEL: Record<TipoRequisicao, string> = { ENTREGA: 'Entrega', TROCA: 'Troca / substituição' };
+
+export interface AnexoRequisicao {
+  id: number;
+  nomeOriginal: string;
+  contentType: string;
+  tamanhoBytes: number;
+  enviadoEm: string;
+  enviadoPor: string | null;
+}
 
 export const STATUS_REQ_LABEL: Record<StatusRequisicao, string> = {
   SOLICITADA: 'Aguardando aprovação',
@@ -23,18 +35,20 @@ export interface RequisicaoItem {
   epiCa: string | null;
   quantidade: number;
   saldoAtual: number;
-  valorUnitario: number;
-  valorTotal: number;
+  /** null para o perfil ENCARREGADO (o servidor não envia valores). */
+  valorUnitario: number | null;
+  valorTotal: number | null;
   movimentacaoId: number | null;
 }
 
 export interface Requisicao {
   id: number;
-  ordemServicoId: number;
-  osNumero: number;
-  osDescricao: string;
-  osStatus: string;
-  equipamento: string;
+  /** null = solicitação de equipe (encarregado), sem OS da frota. */
+  ordemServicoId: number | null;
+  osNumero: number | null;
+  osDescricao: string | null;
+  osStatus: string | null;
+  equipamento: string | null;
   status: StatusRequisicao;
   funcionarioAutorizadoId: number | null;
   funcionarioAutorizadoNome: string | null;
@@ -43,7 +57,7 @@ export interface Requisicao {
   criadoPor: string | null;
   criadoEm: string;
   itens: RequisicaoItem[];
-  valorEstimado: number;
+  valorEstimado: number | null;
   retiradoEm: string | null;
   retiradoPorId: number | null;
   retiradoPorNome: string | null;
@@ -61,6 +75,20 @@ export interface Requisicao {
   analisadoEm: string | null;
   atualizadoPor: string | null;
   atualizadoEm: string | null;
+  setor: string | null;
+  tipo: TipoRequisicao;
+  anexos: AnexoRequisicao[];
+}
+
+/** Título curto: "OS 123" ou "Equipe Inocência - MS". */
+export const origemReq = (r: Pick<Requisicao, 'osNumero' | 'setor'>) => (r.osNumero != null ? `OS ${r.osNumero}` : r.setor ?? 'Equipe');
+
+/** Solicitação de equipe (encarregado), enviada com as fotos. */
+export interface NovaSolicitacaoEquipe {
+  itens: { epiId: number; quantidade: number }[];
+  funcionarioId: number;
+  tipo: TipoRequisicao;
+  observacoes?: string;
 }
 
 /** Enviada junto com a OS ao salvar. */

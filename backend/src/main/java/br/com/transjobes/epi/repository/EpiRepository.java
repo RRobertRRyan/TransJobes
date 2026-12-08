@@ -21,6 +21,11 @@ public interface EpiRepository extends JpaRepository<Epi, Long> {
 
     boolean existsByCodigoIgnoreCaseAndIdNot(String codigo, Long id);
 
+    /** Importação de estoque: o código é a chave (inclui itens excluídos logicamente). */
+    List<Epi> findByCodigoIgnoreCase(String codigo);
+
+    Optional<Epi> findFirstByDescricaoIgnoreCase(String descricao);
+
     boolean existsByDescricaoIgnoreCaseAndIdNot(String descricao, Long id);
 
     @Query("""

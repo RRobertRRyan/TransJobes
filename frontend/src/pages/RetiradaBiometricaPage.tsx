@@ -13,8 +13,9 @@ import { Campo, ConfirmDialog, FormModal, Modal } from '@/components/ui/Modal';
 import CameraFacial from '@/components/biometria/CameraFacial';
 import { codigoVerificacao, imprimirComprovante } from '@/components/requisicao/ComprovanteRetirada';
 import {
-  METODO_LABEL, STATUS_REQ_BADGE, STATUS_REQ_LABEL, type CapturaFacial, type LogBiometria, type Requisicao, type ResultadoRetirada,
+  METODO_LABEL, STATUS_REQ_BADGE, STATUS_REQ_LABEL, TIPO_REQ_LABEL, origemReq, type CapturaFacial, type LogBiometria, type Requisicao, type ResultadoRetirada,
 } from '@/types/requisicao';
+import FotosAnexadas from '@/components/requisicao/FotosAnexadas';
 import { moeda, numero } from '@/utils/format';
 
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR') : '—');
@@ -45,16 +46,17 @@ export default function RetiradaBiometricaPage() {
 
   const fila = useMemo(() => {
     const b = busca.trim().toLowerCase();
-    return (pendentes.dados ?? []).filter((r) => !b || [r.osNumero, r.osDescricao, r.equipamento, r.funcionarioAutorizadoNome,
+    return (pendentes.dados ?? []).filter((r) => !b || [r.osNumero, r.osDescricao, r.equipamento, r.setor, r.funcionarioAutorizadoNome,
       ...r.itens.map((i) => i.epiDescricao)].join(' ').toLowerCase().includes(b));
   }, [pendentes.dados, busca]);
 
-  // seleção vinda da OS (?os=ID) ou a primeira da fila
+  // seleção vinda da OS (?os=ID), da tela de solicitações das equipes (?req=ID) ou a primeira da fila
   useEffect(() => {
     const lista = pendentes.dados ?? [];
     const os = Number(params.get('os'));
-    if (os) {
-      const r = lista.find((x) => x.ordemServicoId === os);
+    const req = Number(params.get('req'));
+    if (os || req) {
+      const r = lista.find((x) => (req ? x.id === req : x.ordemServicoId === os));
       if (r) { selecionar(r); setParams({}, { replace: true }); return; }
     }
     if (selId == null && lista.length && !resultado) selecionar(lista[0]);
@@ -81,7 +83,7 @@ export default function RetiradaBiometricaPage() {
     try {
       const r = await requisicaoApi.retirarFacial(sel.id, Number(colaboradorId), c);
       setResultado(r);
-      if (r.aprovado) { avisar(`Retirada da OS ${sel.osNumero} registrada.`); recarregar(); }
+      if (r.aprovado) { avisar(`Retirada (${origemReq(sel)}) registrada.`); recarregar(); }
     } catch (e) {
       setResultado(null);
       avisar(mensagemErro(e), true);
@@ -120,14 +122,16 @@ export default function RetiradaBiometricaPage() {
   const hoje = new Date().toDateString();
   const kpis = {
     aguardando: pendentes.dados?.length ?? 0,
-    reservado: (pendentes.dados ?? []).reduce((s, r) => s + r.valorEstimado, 0),
+    reservado: (pendentes.dados ?? []).reduce((s, r) => s + (r.valorEstimado ?? 0), 0),
     hoje: retiradas.filter((r) => r.retiradoEm && new Date(r.retiradoEm).toDateString() === hoje).length,
     contingencia: retiradas.filter((r) => r.metodoValidacao === 'CONTINGENCIA').length,
   };
 
   const colunasHist: Coluna<Requisicao>[] = [
     { chave: 'id', titulo: 'Req.', numerica: true, render: (r) => <strong>#{r.id}</strong> },
-    { chave: 'osNumero', titulo: 'OS', render: (r) => <span><strong>{r.osNumero}</strong> <span style={{ color: 'var(--muted)' }}>{r.equipamento}</span></span> },
+    { chave: 'osNumero', titulo: 'OS / equipe', render: (r) => (r.osNumero != null
+      ? <span><strong>{r.osNumero}</strong> <span style={{ color: 'var(--muted)' }}>{r.equipamento}</span></span>
+      : <span><strong>{r.setor}</strong> <span style={{ color: 'var(--muted)' }}>{TIPO_REQ_LABEL[r.tipo]}</span></span>) },
     { chave: 'status', titulo: 'Status', render: (r) => (
       <span className={`badge ${STATUS_REQ_BADGE[r.status]}`}>{STATUS_REQ_LABEL[r.status]}</span>) },
     { chave: 'retiradoPorNome', titulo: 'Retirado por', render: (r) => r.retiradoPorNome ?? '—' },
@@ -144,7 +148,7 @@ export default function RetiradaBiometricaPage() {
       <div className="cabecalho-pagina">
         <div>
           <h2 style={{ margin: 0 }}>Retirada biométrica</h2>
-          <p>Atendimento das requisições de materiais das ordens de serviço, com validação facial do colaborador.</p>
+          <p>Atendimento das requisições das ordens de serviço e das equipes, com validação facial do colaborador.</p>
         </div>
         <button className="btn" onClick={recarregar}><RefreshCw size={16} /> Atualizar</button>
       </div>
@@ -181,15 +185,15 @@ export default function RetiradaBiometricaPage() {
             {/* ---------------- fila */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <Campo label="Buscar requisição">
-                <input placeholder="Nº da OS, item, colaborador…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+                <input placeholder="Nº da OS, equipe, item, colaborador…" value={busca} onChange={(e) => setBusca(e.target.value)} />
               </Campo>
               <div className="fila-req" role="listbox" aria-label="Requisições aguardando retirada">
                 {fila.map((r) => (
                   <button key={r.id} role="option" aria-selected={r.id === sel?.id}
                     className={`fila-req__item ${r.id === sel?.id && !resultado?.aprovado ? 'ativo' : ''}`} onClick={() => selecionar(r)}>
-                    <span className="fila-req__os"><span>OS {r.osNumero}</span><span className="badge badge--alerta">#{r.id}</span></span>
-                    <span>{r.osDescricao}</span>
-                    <span className="fila-req__meta">{r.equipamento}</span>
+                    <span className="fila-req__os"><span>{origemReq(r)}</span><span className="badge badge--alerta">#{r.id}</span></span>
+                    <span>{r.osDescricao ?? `${TIPO_REQ_LABEL[r.tipo]} de EPI · equipe`}</span>
+                    <span className="fila-req__meta">{r.equipamento ?? (r.anexos.length ? `${r.anexos.length} foto(s) anexada(s)` : 'sem fotos')}</span>
                     <span className="fila-req__meta">
                       {r.itens.length} {r.itens.length === 1 ? 'item' : 'itens'} · {moeda(r.valorEstimado)} · {r.funcionarioAutorizadoNome ?? 'qualquer colaborador'}
                     </span>
@@ -212,10 +216,11 @@ export default function RetiradaBiometricaPage() {
                   </div>
 
                   <div>
-                    <h3 style={{ margin: '0 0 2px' }}>OS {sel.osNumero} · {sel.osDescricao}</h3>
-                    <div className="card__sub">{sel.equipamento} · requisitado por {sel.criadoPor ?? '—'} em {dataHora(sel.criadoEm)}
+                    <h3 style={{ margin: '0 0 2px' }}>{origemReq(sel)} · {sel.osDescricao ?? TIPO_REQ_LABEL[sel.tipo]}</h3>
+                    <div className="card__sub">{sel.equipamento ? `${sel.equipamento} · ` : ''}requisitado por {sel.criadoPor ?? '—'} em {dataHora(sel.criadoEm)}
                       {sel.observacoes && <> · <em>{sel.observacoes}</em></>}</div>
                   </div>
+                  {sel.anexos.length > 0 && <FotosAnexadas r={sel} />}
                   <DataTable porPagina={50} dados={sel.itens} colunas={[
                     { chave: 'epiDescricao', titulo: 'Item', render: (i) => <span><strong>{i.epiDescricao}</strong> <span style={{ color: 'var(--muted)' }}>· {i.epiCodigo}</span></span> },
                     { chave: 'epiCa', titulo: 'CA', render: (i) => i.epiCa ?? '—' },
@@ -295,9 +300,9 @@ export default function RetiradaBiometricaPage() {
 
       <ConfirmDialog titulo="Cancelar requisição" rotuloConfirmar="Cancelar requisição" aberto={!!cancelar}
         onCancelar={() => setCancelar(null)} onConfirmar={confirmarCancelamento}
-        mensagem={<>Cancelar a requisição <strong>#{cancelar?.id}</strong> da OS {cancelar?.osNumero}? Os itens reservados voltam ao saldo disponível.</>} />
+        mensagem={<>Cancelar a requisição <strong>#{cancelar?.id}</strong> ({cancelar ? origemReq(cancelar) : ''})? Os itens reservados voltam ao saldo disponível.</>} />
 
-      <Modal largo titulo={`Auditoria · requisição #${auditoria?.r.id ?? ''} (OS ${auditoria?.r.osNumero ?? ''})`} aberto={!!auditoria}
+      <Modal largo titulo={`Auditoria · requisição #${auditoria?.r.id ?? ''} (${auditoria ? origemReq(auditoria.r) : ''})`} aberto={!!auditoria}
         onFechar={() => setAuditoria(null)}>
         {auditoria && (
           <DataTable porPagina={20} dados={auditoria.logs} vazio="Nenhum evento registrado." colunas={[
@@ -330,9 +335,9 @@ function Comprovante({ r }: { r: ResultadoRetirada }) {
       )}
       <div style={{ fontSize: 13.5, lineHeight: 1.6 }}>
         <strong>{q.retiradoPorNome}</strong> retirou {q.itens.reduce((s, i) => s + i.quantidade, 0)} unidade(s) · {moeda(q.valorTotal)}<br />
-        OS {q.osNumero} · {dataHora(q.retiradoEm)} · atendido por {q.atendidoPor ?? '—'}
+        {origemReq(q)} · {dataHora(q.retiradoEm)} · atendido por {q.atendidoPor ?? '—'}
         {q.autorizadoPor && <><br />Autorizado por {q.autorizadoPor}: <em>{q.justificativa}</em></>}<br />
-        Estoque baixado, saída registrada e custo de peças da OS atualizado.
+        {q.ordemServicoId != null ? 'Estoque baixado, saída registrada e custo de peças da OS atualizado.' : 'Estoque baixado e saída registrada para a equipe.'}
       </div>
       <span className="resultado__score">Código de verificação {codigoVerificacao(q)}</span>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -367,7 +372,7 @@ function ContingenciaModal({ aberto, requisicao, colaborador, onFechar, onConclu
   }
 
   return (
-    <FormModal titulo={`Retirada por contingência · OS ${requisicao.osNumero}`} aberto={aberto} salvando={salvando}
+    <FormModal titulo={`Retirada por contingência · ${origemReq(requisicao)}`} aberto={aberto} salvando={salvando}
       onFechar={onFechar} onSalvar={enviar}>
       <div className="alerta alerta--ca inteiro">
         <ShieldAlert size={18} style={{ flexShrink: 0 }} />

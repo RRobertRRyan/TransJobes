@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogOut, Menu, Moon, Sun } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, Menu, Moon, Sun } from 'lucide-react';
+import TrocarSenhaModal from './TrocarSenhaModal';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { iniciais } from '@/utils/format';
 import { MODO_DEMO } from '@/api/http';
 
-const PERFIL: Record<string, string> = { ADMIN: 'Administrador', ALMOXARIFE: 'Almoxarife', MANUTENCAO: 'Manutenção', SOLICITANTE: 'Solicitante', CONSULTA: 'Consulta' };
+const PERFIL: Record<string, string> = { ADMIN: 'Administrador', ALMOXARIFE: 'Almoxarife', MANUTENCAO: 'Manutenção', SOLICITANTE: 'Solicitante', CONSULTA: 'Consulta', ENCARREGADO: 'Encarregado' };
 
 export default function Topbar({ titulo, onMenu, menuAberto }: { titulo: string; onMenu: () => void; menuAberto: boolean }) {
   const { usuario, sair } = useAuth();
   const { tema, alternar } = useTheme();
   const [aberto, setAberto] = useState(false);
+  const [trocaSenha, setTrocaSenha] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -65,12 +67,15 @@ export default function Topbar({ titulo, onMenu, menuAberto }: { titulo: string;
                 <strong className="menu__nome">{usuario.nome}</strong>
                 {PERFIL[usuario.perfil]}<br />
                 <span className="menu__email">{usuario.email}</span>
+                {usuario.setor && <><br /><span className="menu__email">{usuario.setor}</span></>}
               </div>
+              <button role="menuitem" onClick={() => { setAberto(false); setTrocaSenha(true); }}><KeyRound size={16} /> Trocar senha</button>
               <button role="menuitem" onClick={sair}><LogOut size={16} /> Sair</button>
             </div>
           )}
         </div>
       </div>
+      <TrocarSenhaModal aberto={trocaSenha} onFechar={() => setTrocaSenha(false)} />
     </header>
   );
 }

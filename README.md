@@ -8,7 +8,7 @@ e nas planilhas *Controle de EPI/Uniforme* e *Gestão de Frotas*.
 
 | Camada   | Tecnologia                                                    |
 |----------|---------------------------------------------------------------|
-| Backend  | Java 17 · Spring Boot 3.3 · Spring Data JPA · Spring Security (JWT) · Flyway · OpenAPI |
+| Backend  | Java 17 · Spring Boot 3.5 · Spring Data JPA · Spring Security (JWT) · Flyway · OpenAPI |
 | Frontend | React 18 · TypeScript · Vite · React Router · Recharts · Lucide |
 | Banco    | MySQL 8                                                       |
 
@@ -98,12 +98,14 @@ Se preferir, use **Terminal → Run Task…** e escolha *1. Instalar dependênci
 (ou um MySQL 8 local).
 
 ```bash
-# 1) Banco de dados (na pasta raiz)
+# 1) Banco de dados (na pasta raiz). Na primeira vez: copie .env.example para .env e preencha
+#    MYSQL_PASSWORD e MYSQL_ROOT_PASSWORD (o perfil dev espera MYSQL_PASSWORD=transjobes123,
+#    ou defina DB_PASSWORD com a senha escolhida).
 docker compose up -d
 
-# 2) Backend → http://localhost:8080   (Swagger: /swagger-ui.html)
+# 2) Backend → http://localhost:8080   (Swagger: /swagger-ui.html, só no perfil dev)
 cd backend
-mvn spring-boot:run
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
 #   No VS Code dá para usar o Spring Boot Dashboard (ícone 🍃) ou F5 em "Backend · Spring Boot".
 #   O Flyway cria as tabelas e carrega os dados de EPIs e da frota.
 
@@ -114,8 +116,20 @@ npm run dev:api
 
 As mesmas etapas estão em **Terminal → Run Task…**, nas tarefas que começam com "Sistema completo".
 
-**Login inicial:** `admin@transjobes.com.br` / `admin123`. Antes de usar em produção, troque
-`ADMIN_PASSWORD`, `JWT_SECRET`, `DB_URL`, `DB_USER` e `DB_PASSWORD`.
+**Login inicial (perfil dev):** `admin@transjobes.com.br` / `admin123`.
+Encarregados (perfil dev): `thiago.castro@`, `francineuto@` e `encarregado.inocencia@transjobes.com.br`, senha
+`encarregado123`. Para eles enxergarem colaboradores, preencha o **Setor / equipe** em Funcionários.
+
+> **Encarregados de equipe (perfil `ENCARREGADO`).** Cada encarregado tem login próprio e vê **só a sua equipe**:
+> pede EPIs/materiais para um colaborador dela, anexa fotos do EPI a trocar e acompanha o status. O servidor filtra
+> pela equipe e **não envia valores (R$)**, fornecedores, auditoria nem dados de outras equipes. O almoxarifado
+> confere as fotos em **Solicitações das equipes**, aprova (reserva) ou rejeita, e a retirada segue pela biometria.
+> As fotos ficam em pasta privada (`ANEXOS_DIR`) e só são servidas com login, dentro do escopo.
+
+> **Segurança.** As senhas e chaves de desenvolvimento ficam só em `application-dev.yml` e valem apenas com o
+> perfil `dev`. Sem ele (produção), `DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `BIOMETRIA_CHAVE` e
+> `ADMIN_PASSWORD` são obrigatórias, e o backend **se recusa a iniciar** se alguma for um valor público de
+> desenvolvimento ou fraca. Lista completa em [.env.example](.env.example). Nunca ative o perfil `dev` em produção.
 
 | Comando (pasta `frontend`) | O que faz |
 |---|---|

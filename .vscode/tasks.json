@@ -28,7 +28,7 @@
     {
       "label": "Sistema completo: rodar backend (Spring Boot)",
       "type": "shell",
-      "command": "mvn spring-boot:run",
+      "command": "mvn spring-boot:run -Dspring-boot.run.profiles=dev",
       "options": { "cwd": "${workspaceFolder}/backend" },
       "isBackground": true,
       "problemMatcher": []

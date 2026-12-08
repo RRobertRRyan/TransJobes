@@ -15,7 +15,7 @@ import PeriodoFiltro from '@/components/ui/PeriodoFiltro';
 import { DonutChart, RankingChart } from '@/components/charts/Charts';
 import { PRIORIDADE_LABEL, STATUS_OS_LABEL, type OrdemForm, type OrdemServico, type StatusOS } from '@/types/frota';
 import {
-  MateriaisOS, RascunhoRequisicao, ResumoCustoPecas, paraPayload, rascunhoVazio, validarRascunho, type RascunhoReq,
+  MateriaisOS, ResumoCustoPecas,
 } from '@/components/requisicao/RequisicaoMateriais';
 import type { Requisicao } from '@/types/requisicao';
 import { data, hojeISO, isoMenosMeses, moeda, numero, semVazios } from '@/utils/format';
@@ -42,7 +42,6 @@ export default function OrdensServicoPage() {
   const [epis, setEpis] = useState<Awaited<ReturnType<typeof epiApi.listar>>>([]);
   const [funcs, setFuncs] = useState<Awaited<ReturnType<typeof funcionarioApi.listar>>>([]);
   const [reqs, setReqs] = useState<Requisicao[]>([]);
-  const [rascunho, setRascunho] = useState<RascunhoReq>(rascunhoVazio);
   // modal "Materiais" (gestão de requisições sem editar a OS)
   const [materiais, setMateriais] = useState<OrdemServico | null>(null);
   const l = todas.dados ?? [];
@@ -67,7 +66,6 @@ export default function OrdensServicoPage() {
       dataConclusao: concluir ? hojeISO() : o.dataConclusao ?? '', custoPecasExterno: o.custoPecasExterno || '', custoMaoObra: o.custoMaoObra || '',
       observacoes: o.observacoes ?? '',
     } : vazio());
-    setRascunho(rascunhoVazio());
     setReqs([]);
     setModal(true);
     carregarApoio();
@@ -97,17 +95,14 @@ export default function OrdensServicoPage() {
 
   async function salvar() {
     const aberta = ABERTAS.includes(form.status);
-    // só a abertura usa o rascunho; na edição os materiais são geridos (na hora) pelo painel
-    const problema = aberta && !editando ? validarRascunho(rascunho, epis, undefined, podeReservar) : '';
-    if (problema) { avisar(problema, true); return; }
+    // a abertura da OS não leva materiais: eles são requisitados em "Solicitações das equipes"
+    // (ou, numa OS já aberta, no painel Materiais da lista)
     setSalvando(true);
     try {
-      const requisicao = aberta && !editando ? paraPayload(rascunho) : null;
-      const payload = { ...semVazios(form), requisicao } as never;
+      const payload = { ...semVazios(form), requisicao: null } as never;
       const r = editando ? await ordemApi.atualizar(editando.id, payload) : await ordemApi.criar(payload);
       const liberadas = editando && !aberta ? reqsAtivas : 0;
       avisar((editando ? `OS ${r.numero} atualizada.` : `OS ${r.numero} aberta.`)
-        + (requisicao ? (podeReservar ? ' Materiais reservados: aguardando retirada no almoxarifado.' : ' Materiais solicitados: aguardando aprovação.') : '')
         + (liberadas ? ` ${liberadas} requisição(ões) não retirada(s) cancelada(s) e reserva liberada.` : ''));
       setModal(false);
       todas.recarregar();
@@ -133,19 +128,6 @@ export default function OrdensServicoPage() {
 
   // ---------------- custo de peças (estimado x real)
   const reqsAtivas = reqs.filter((r) => r.status === 'SOLICITADA' || r.status === 'AGUARDANDO_RETIRADA').length;
-  const custoForm = useMemo(() => {
-    const externo = Number(form.custoPecasExterno || 0);
-    if (editando && reqs.length) {
-      return {
-        externo,
-        baixado: reqs.filter((r) => r.status === 'RETIRADO').reduce((s, r) => s + (r.valorTotal ?? 0), 0),
-        reservado: reqs.filter((r) => r.status === 'SOLICITADA' || r.status === 'AGUARDANDO_RETIRADA').reduce((s, r) => s + r.valorEstimado, 0),
-      };
-    }
-    if (editando) return { externo, baixado: editando.custoPecasAlmoxarifado, reservado: editando.custoPecasReservado };
-    const reservado = rascunho.linhas.reduce((s, l) => s + (epis.find((e) => e.id === l.epiId)?.valorUnitario ?? 0) * (l.quantidade || 0), 0);
-    return { externo, baixado: 0, reservado };
-  }, [form.custoPecasExterno, editando, reqs, rascunho, epis]);
   const solicitante = !podeEditar; // perfil SOLICITANTE: só relata o problema
 
   // ---------------- indicadores
@@ -261,7 +243,7 @@ export default function OrdensServicoPage() {
         <DataTable colunas={colunas} dados={lista} vazio="Nenhuma OS no filtro. Use “Abrir OS” para registrar uma manutenção."
           acoesExtras={podeAbrirOS ? (o) => (
             <>
-              <button className="btn" title="Materiais / peças da OS" aria-label="Materiais da OS" onClick={() => abrirMateriais(o)}>
+              <button className="btn" title="Materiais do almoxarifado da OS" aria-label="Materiais da OS" onClick={() => abrirMateriais(o)}>
                 <Package size={15} />
               </button>
               {podeRetirar && o.requisicoesPendentes > 0 && (
@@ -345,20 +327,12 @@ export default function OrdensServicoPage() {
               <input type="number" min={0} step="0.01" inputMode="decimal" placeholder="0,00" value={form.custoMaoObra}
                 onChange={(e) => set('custoMaoObra', e.target.value === '' ? '' : Number(e.target.value))} />
             </Campo>
-            <ResumoCustoPecas {...custoForm} />
-            <p className="inteiro secao-form__sub" style={{ margin: '-4px 0 0' }}>
-              Peças do almoxarifado entram no custo <strong>automaticamente</strong> quando são retiradas (valor do estoque).
-              Informe acima só o que foi comprado fora.
-            </p>
           </>
         )}
         <Campo label="Observações" inteiro><textarea rows={2} value={form.observacoes} onChange={(e) => set('observacoes', e.target.value)} /></Campo>
-        {editando ? (
+        {editando && (
           <MateriaisOS ordem={{ id: editando.id, numero: editando.numero, aberta: ABERTAS.includes(editando.status) }}
             epis={epis} funcionarios={funcs} podeReservar={podeReservar} podeRetirar={podeRetirar} onAlterado={materiaisAlterados} onLista={setReqs} />
-        ) : (
-          <RascunhoRequisicao valor={rascunho} onChange={setRascunho} epis={epis} funcionarios={funcs}
-            podeReservar={podeReservar} bloqueada={!ABERTAS.includes(form.status)} />
         )}
       </FormModal>
 
@@ -369,7 +343,7 @@ export default function OrdensServicoPage() {
             <div className="card__sub">{materiais.descricao} · F-{materiais.frotaNumero} · {materiais.equipamento} · <StatusOSBadge status={materiais.status} /></div>
             <ResumoCustoPecas externo={materiais.custoPecasExterno}
               baixado={reqs.length ? reqs.filter((r) => r.status === 'RETIRADO').reduce((s, r) => s + (r.valorTotal ?? 0), 0) : materiais.custoPecasAlmoxarifado}
-              reservado={reqs.length ? reqs.filter((r) => r.status === 'SOLICITADA' || r.status === 'AGUARDANDO_RETIRADA').reduce((s, r) => s + r.valorEstimado, 0) : materiais.custoPecasReservado} />
+              reservado={reqs.length ? reqs.filter((r) => r.status === 'SOLICITADA' || r.status === 'AGUARDANDO_RETIRADA').reduce((s, r) => s + (r.valorEstimado ?? 0), 0) : materiais.custoPecasReservado} />
             <MateriaisOS ordem={{ id: materiais.id, numero: materiais.numero, aberta: ABERTAS.includes(materiais.status) }}
               epis={epis} funcionarios={funcs} podeReservar={podeReservar} podeRetirar={podeRetirar} onAlterado={materiaisAlterados} onLista={setReqs} />
           </div>

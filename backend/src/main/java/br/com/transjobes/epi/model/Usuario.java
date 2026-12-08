@@ -33,16 +33,21 @@ public class Usuario {
     @Column(nullable = false)
     private Boolean ativo = true;
 
+    /** Equipe sob responsabilidade do ENCARREGADO (ex.: "Equipe Inocência - MS"); filtra o que ele vê. */
+    @Column(length = 80)
+    private String setor;
+
     @Column(name = "ultimo_acesso")
     private LocalDateTime ultimoAcesso;
 
     /**
      * ADMIN: gestor/planejador (tudo, inclusive autorizar contingência) · ALMOXARIFE: estoque e retiradas ·
      * MANUTENCAO: técnico/planejador (OS e reservas) · SOLICITANTE: abre OS e solicita materiais sem reservar ·
-     * CONSULTA: somente leitura.
+     * CONSULTA: somente leitura · ENCARREGADO: solicita EPIs/materiais para a própria equipe (com foto do EPI a
+     * trocar), sem acesso a valores, fornecedores, auditoria ou dados de outras equipes.
      */
     public enum Perfil {
-        ADMIN, ALMOXARIFE, MANUTENCAO, SOLICITANTE, CONSULTA;
+        ADMIN, ALMOXARIFE, MANUTENCAO, SOLICITANTE, CONSULTA, ENCARREGADO;
 
         /** Pode gerar reserva de estoque diretamente (sem aprovação). */
         public boolean podeReservar() { return this == ADMIN || this == ALMOXARIFE || this == MANUTENCAO; }

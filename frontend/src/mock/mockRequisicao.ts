@@ -11,7 +11,7 @@
  * Perfis: quem é MANUTENCAO/ALMOXARIFE/ADMIN reserva na hora; o SOLICITANTE gera uma solicitação (SOLICITADA)
  * que só reserva estoque quando aprovada.
  */
-import type { MetodoValidacao, StatusRequisicao } from '@/types/requisicao';
+import type { MetodoValidacao, StatusRequisicao, TipoRequisicao } from '@/types/requisicao';
 
 export const PIN_DEMO = '1234';
 
@@ -19,12 +19,14 @@ interface EpiRef {
   id: number; codigo: string; descricao: string; ca: string | null; valorUnitario: number; saldoAtual: number;
   saldoReservado: number; ativo: boolean;
 }
-interface FuncRef { id: number; nome: string; matricula: string; ativo: boolean }
+interface FuncRef { id: number; nome: string; matricula: string; ativo: boolean; setor?: string | null }
 interface OrdemRef { id: number; numero: number; descricao: string; status: string; custoPecas: number; veiculoId: number }
 
 interface ItemM { id: number; epiId: number; quantidade: number; valorUnitario: number; movimentacaoId: number | null }
+interface AnexoM { id: number; nomeOriginal: string; contentType: string; tamanhoBytes: number; enviadoEm: string; enviadoPor: string; blob: Blob }
 interface ReqM {
-  id: number; ordemId: number; status: StatusRequisicao; funcionarioAutorizadoId: number | null; observacoes: string | null;
+  /** null = solicitação de equipe (encarregado). */
+  id: number; ordemId: number | null; setor: string | null; tipo: TipoRequisicao; anexos: AnexoM[]; status: StatusRequisicao; funcionarioAutorizadoId: number | null; observacoes: string | null;
   criadoPor: string; criadoEm: string; itens: ItemM[];
   retiradoEm: string | null; retiradoPorId: number | null; metodoValidacao: MetodoValidacao | null; scoreBiometrico: number | null;
   atendidoPor: string | null; autorizadoPor: string | null; justificativa: string | null; valorTotal: number | null;
@@ -50,10 +52,13 @@ export interface CtxReq {
   /** Registra a saída ENTREGA vinculada à OS e devolve o id da movimentação. */
   registrarSaida: (m: {
     epiId: number; funcionarioId: number; quantidade: number; valorUnitario: number; observacoes: string;
-    ordemServicoId: number; osNumero: number; requisicaoId: number; metodoValidacao: MetodoValidacao; scoreBiometrico: number | null;
+    ordemServicoId: number | null; osNumero: number | null; requisicaoId: number; metodoValidacao: MetodoValidacao; scoreBiometrico: number | null;
   }) => number;
   /** Usuário logado no modo demo. */
   usuario: () => { nome: string; email: string; perfil: string };
+  /** Equipe imposta quando o usuário logado é ENCARREGADO; null para os demais perfis. */
+  setorDoUsuario: () => string | null;
+  setoresEncarregados: () => string[];
   /** Nome do supervisor (perfil ADMIN) se e-mail/senha conferem. */
   supervisor: (email: string, senha: string) => string | null;
   erro: (status: number, msg: string, campos?: Record<string, string>) => Error;
@@ -95,27 +100,29 @@ export function criarRotasRequisicao(ctx: CtxReq) {
 
   // ---------------- respostas
   function reqResp(r: ReqM) {
-    const o = ctx.ordem(r.ordemId);
+    const o = r.ordemId != null ? ctx.ordem(r.ordemId) : undefined;
+    const valores = ctx.setorDoUsuario() == null; // = Visibilidade do backend: encarregado sem R$
     const fa = r.funcionarioAutorizadoId ? ctx.funcionario(r.funcionarioAutorizadoId) : undefined;
     const itens = r.itens.map((i) => {
       const e = ctx.epi(i.epiId)!;
       const vu = r.status === 'RETIRADO' ? i.valorUnitario : e.valorUnitario;
       return { id: i.id, epiId: e.id, epiCodigo: e.codigo, epiDescricao: e.descricao, epiCa: e.ca, quantidade: i.quantidade,
-        saldoAtual: e.saldoAtual, valorUnitario: vu, valorTotal: vu * i.quantidade, movimentacaoId: i.movimentacaoId };
+        saldoAtual: e.saldoAtual, valorUnitario: valores ? vu : null, valorTotal: valores ? vu * i.quantidade : null, movimentacaoId: i.movimentacaoId };
     });
     return {
-      id: r.id, ordemServicoId: r.ordemId, osNumero: o?.numero ?? 0, osDescricao: o?.descricao ?? '', osStatus: o?.status ?? '',
-      equipamento: o ? ctx.equipamento(o.veiculoId) : '', status: r.status,
+      id: r.id, ordemServicoId: r.ordemId, osNumero: o?.numero ?? null, osDescricao: o?.descricao ?? null, osStatus: o?.status ?? null,
+      equipamento: o ? ctx.equipamento(o.veiculoId) : null, status: r.status,
       funcionarioAutorizadoId: fa?.id ?? null, funcionarioAutorizadoNome: fa?.nome ?? null, funcionarioAutorizadoMatricula: fa?.matricula ?? null,
       observacoes: r.observacoes, criadoPor: r.criadoPor, criadoEm: r.criadoEm, itens,
-      valorEstimado: itens.reduce((s, i) => s + i.valorTotal, 0),
+      valorEstimado: valores ? itens.reduce((s, i) => s + (i.valorTotal ?? 0), 0) : null,
       retiradoEm: r.retiradoEm, retiradoPorId: r.retiradoPorId,
       retiradoPorNome: r.retiradoPorId ? ctx.funcionario(r.retiradoPorId)?.nome ?? null : null,
-      metodoValidacao: r.metodoValidacao, scoreBiometrico: r.scoreBiometrico, atendidoPor: r.atendidoPor,
-      autorizadoPor: r.autorizadoPor, justificativa: r.justificativa, valorTotal: r.valorTotal, canceladoEm: r.canceladoEm,
+      metodoValidacao: r.metodoValidacao, scoreBiometrico: valores ? r.scoreBiometrico : null, atendidoPor: r.atendidoPor,
+      autorizadoPor: r.autorizadoPor, justificativa: r.justificativa, valorTotal: valores ? r.valorTotal : null, canceladoEm: r.canceladoEm,
       retiradoPorMatricula: r.retiradoPorId ? ctx.funcionario(r.retiradoPorId)?.matricula ?? null : null,
       canceladoPor: r.canceladoPor, motivoCancelamento: r.motivoCancelamento, analisadoPor: r.analisadoPor,
       analisadoEm: r.analisadoEm, atualizadoPor: r.atualizadoPor, atualizadoEm: r.atualizadoEm,
+      setor: r.setor, tipo: r.tipo, anexos: r.anexos.map(({ blob: _b, ...a }) => a), // eslint-disable-line @typescript-eslint/no-unused-vars
     };
   }
   function statusBio(funcionarioId: number) {
@@ -163,8 +170,8 @@ export function criarRotasRequisicao(ctx: CtxReq) {
     if (!editavel(r))
       throw regra(r.status === 'RETIRADO' ? 'Esta requisição já foi retirada no almoxarifado: os itens não podem mais ser alterados.'
         : 'Esta requisição não pode mais ser alterada.');
-    const o = ctx.ordem(r.ordemId)!;
-    if (!aberta(o)) throw regra(`A OS ${o.numero} não está mais aberta`);
+    const o = r.ordemId != null ? ctx.ordem(r.ordemId)! : null;
+    if (o && !aberta(o)) throw regra(`A OS ${o.numero} não está mais aberta`);
     const novo = somar(b.itens);
     const atual = new Map<number, number>();
     r.itens.forEach((i) => atual.set(i.epiId, (atual.get(i.epiId) ?? 0) + i.quantidade));
@@ -185,8 +192,8 @@ export function criarRotasRequisicao(ctx: CtxReq) {
   }
   function aprovar(r: ReqM) {
     if (r.status !== 'SOLICITADA') throw regra('Só solicitações aguardando aprovação podem ser aprovadas');
-    const o = ctx.ordem(r.ordemId)!;
-    if (!aberta(o)) throw regra(`A OS ${o.numero} não está mais aberta`);
+    const o = r.ordemId != null ? ctx.ordem(r.ordemId)! : null;
+    if (o && !aberta(o)) throw regra(`A OS ${o.numero} não está mais aberta`);
     const qtd = new Map<number, number>();
     r.itens.forEach((i) => qtd.set(i.epiId, (qtd.get(i.epiId) ?? 0) + i.quantidade));
     for (const [id, q] of qtd) {
@@ -205,8 +212,8 @@ export function criarRotasRequisicao(ctx: CtxReq) {
   const aberta = (o: OrdemRef) => o.status === 'PENDENTE' || o.status === 'EM_ANDAMENTO';
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  function criar(o: OrdemRef, b: any) {
-    if (!aberta(o)) throw regra('Só é possível requisitar materiais para OS pendente ou em andamento');
+  function criar(o: OrdemRef | null, b: any, equipe?: { setor: string; tipo: TipoRequisicao }) {
+    if (o && !aberta(o)) throw regra('Só é possível requisitar materiais para OS pendente ou em andamento');
     const reserva = podeReservar();
     const qtd = somar(b.itens);
     for (const [id, q] of qtd) {
@@ -215,7 +222,7 @@ export function criarRotasRequisicao(ctx: CtxReq) {
       if (reserva && q > disp) throw regra(`Saldo disponível insuficiente de "${e.descricao}": disponível ${disp} (estoque ${e.saldoAtual}, já reservado ${e.saldoReservado}), solicitado ${q}.`);
     }
     const r: ReqM = {
-      id: ++seq, ordemId: o.id, status: reserva ? 'AGUARDANDO_RETIRADA' : 'SOLICITADA', funcionarioAutorizadoId: null, observacoes: null,
+      id: ++seq, ordemId: o?.id ?? null, setor: equipe?.setor ?? null, tipo: equipe?.tipo ?? 'ENTREGA', anexos: [], status: reserva ? 'AGUARDANDO_RETIRADA' : 'SOLICITADA', funcionarioAutorizadoId: null, observacoes: null,
       criadoPor: ctx.usuario().nome, criadoEm: agora(),
       itens: [...qtd].map(([epiId, quantidade]) => ({ id: ++seq, epiId, quantidade, valorUnitario: ctx.epi(epiId)!.valorUnitario, movimentacaoId: null })),
       retiradoEm: null, retiradoPorId: null, metodoValidacao: null, scoreBiometrico: null, atendidoPor: null, autorizadoPor: null,
@@ -230,6 +237,24 @@ export function criarRotasRequisicao(ctx: CtxReq) {
 
   // ---------------- retirada
   const obter = (id: number) => { const r = reqs.find((x) => x.id === id); if (!r) throw naoEncontrado('Requisição', id); return r; };
+  /** = obterNoEscopo do backend: requisição de outra equipe (ou de OS) responde 404 para o encarregado. */
+  const obterNoEscopo = (id: number) => {
+    const r = obter(id); const setor = ctx.setorDoUsuario();
+    if (setor != null && (r.ordemId != null || r.setor !== setor)) throw naoEncontrado('Requisição', id);
+    return r;
+  };
+  const TIPOS_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
+  async function anexar(r: ReqM, fotos: File[]) {
+    if (fotos.length > 5) throw regra('Envie no máximo 5 fotos por solicitação');
+    for (const f of fotos) {
+      if (f.size > 5 * 1024 * 1024) throw regra(`Foto "${f.name}" passa de 5 MB`);
+      const cab = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+      const tipo = cab[0] === 0xff && cab[1] === 0xd8 ? 'image/jpeg' : cab[0] === 0x89 && cab[1] === 0x50 ? 'image/png'
+        : String.fromCharCode(...cab.slice(8, 12)) === 'WEBP' ? 'image/webp' : null;
+      if (!tipo || !TIPOS_FOTO.includes(tipo)) throw regra('O arquivo não é uma imagem JPG, PNG ou WEBP válida');
+      r.anexos.push({ id: ++seq, nomeOriginal: f.name, contentType: tipo, tamanhoBytes: f.size, enviadoEm: agora(), enviadoPor: ctx.usuario().nome, blob: f });
+    }
+  }
   function obterPendente(id: number) {
     const r = obter(id);
     if (r.status === 'RETIRADO') throw regra('Esta requisição já foi retirada');
@@ -251,14 +276,14 @@ export function criarRotasRequisicao(ctx: CtxReq) {
     logs.filter((l) => l.requisicaoId === id && l.evento === ev && !l.sucesso && Date.now() - Date.parse(l.dataHora) < JANELA_MS).length;
 
   function efetivar(r: ReqM, f: FuncRef, metodo: MetodoValidacao, score: number | null, supervisor: string | null, just: string | null) {
-    const o = ctx.ordem(r.ordemId)!;
-    if (!aberta(o)) throw regra(`A OS ${o.numero} não está mais aberta`);
+    const o = r.ordemId != null ? ctx.ordem(r.ordemId)! : null;
+    if (o && !aberta(o)) throw regra(`A OS ${o.numero} não está mais aberta`);
     for (const i of r.itens) {
       const e = ctx.epi(i.epiId)!;
       if (e.saldoAtual < i.quantidade)
         throw regra(`Saldo físico de "${e.descricao}" insuficiente (${e.saldoAtual}) para retirar ${i.quantidade}. Verifique o inventário.`);
     }
-    const origem = `Retirada OS nº ${o.numero} · ${metodo === 'FACIAL' ? `biometria facial (score ${score?.toFixed(4)})` : `contingência autorizada por ${supervisor}`}`;
+    const origem = `${o ? `Retirada OS nº ${o.numero}` : `Solicitação #${r.id}${r.tipo === 'TROCA' ? ' (troca)' : ''} · ${r.setor}`} · ${metodo === 'FACIAL' ? `biometria facial (score ${score?.toFixed(4)})` : `contingência autorizada por ${supervisor}`}`;
     let total = 0;
     for (const i of r.itens) {
       const e = ctx.epi(i.epiId)!;
@@ -267,12 +292,14 @@ export function criarRotasRequisicao(ctx: CtxReq) {
       i.valorUnitario = e.valorUnitario;
       i.movimentacaoId = ctx.registrarSaida({
         epiId: e.id, funcionarioId: f.id, quantidade: i.quantidade, valorUnitario: e.valorUnitario, observacoes: origem,
-        ordemServicoId: o.id, osNumero: o.numero, requisicaoId: r.id, metodoValidacao: metodo, scoreBiometrico: score,
+        ordemServicoId: o?.id ?? null, osNumero: o?.numero ?? null, requisicaoId: r.id, metodoValidacao: metodo, scoreBiometrico: score,
       });
       total += i.quantidade * e.valorUnitario;
     }
-    o.custoPecas = Math.round((o.custoPecas + total) * 100) / 100;
-    if (o.status === 'PENDENTE') o.status = 'EM_ANDAMENTO';
+    if (o) {
+      o.custoPecas = Math.round((o.custoPecas + total) * 100) / 100;
+      if (o.status === 'PENDENTE') o.status = 'EM_ANDAMENTO';
+    }
     Object.assign(r, {
       status: 'RETIRADO', retiradoEm: agora(), retiradoPorId: f.id, metodoValidacao: metodo, scoreBiometrico: score,
       atendidoPor: ctx.usuario().nome, autorizadoPor: supervisor, justificativa: just, valorTotal: total,
@@ -325,15 +352,46 @@ export function criarRotasRequisicao(ctx: CtxReq) {
     // ---- requisições
     ['get', /^\/requisicoes$/, (_m, p) => {
       const st = p.get('status'); const os = p.get('ordemId') ? Number(p.get('ordemId')) : null;
-      return reqs.filter((r) => (!st || r.status === st) && (!os || r.ordemId === os))
+      // encarregado: a equipe é imposta (ignora ?setor da URL), só pedidos de equipe
+      const imposto = ctx.setorDoUsuario();
+      const setor = imposto ?? p.get('setor'); const equipe = imposto != null ? 'true' : p.get('equipe');
+      const ini = p.get('inicio'); const fim = p.get('fim');
+      return reqs.filter((r) => (!st || r.status === st) && (!os || r.ordemId === os) && (!setor || r.setor === setor)
+        && (!equipe || (equipe === 'true') === (r.ordemId == null))
+        && (!ini || r.criadoEm.slice(0, 10) >= ini) && (!fim || r.criadoEm.slice(0, 10) <= fim))
         .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm) || b.id - a.id).map(reqResp);
     }],
-    ['get', /^\/requisicoes\/(\d+)$/, (m) => reqResp(obter(+m[1]))],
+    ['get', /^\/requisicoes\/setores$/, () => {
+      const s = ctx.setorDoUsuario();
+      return s != null ? [s] : [...new Set([...ctx.setoresEncarregados(), ...reqs.map((r) => r.setor).filter(Boolean) as string[]])].sort();
+    }],
+    ['get', /^\/requisicoes\/(\d+)$/, (m) => reqResp(obterNoEscopo(+m[1]))],
+    ['get', /^\/requisicoes\/(\d+)\/anexos\/(\d+)$/, (m) => {
+      const a = obterNoEscopo(+m[1]).anexos.find((x) => x.id === +m[2]); if (!a) throw naoEncontrado('Anexo', m[2]);
+      return a.blob;
+    }],
+    ['post', /^\/requisicoes\/solicitacao$/, async (_m, _p, b: FormData) => {
+      const dados = JSON.parse(await (b.get('dados') as Blob).text());
+      const fotos = b.getAll('fotos') as File[];
+      const f = ctx.funcionario(Number(dados.funcionarioId));
+      const imposto = ctx.setorDoUsuario();
+      if (!f || (imposto != null && f.setor !== imposto)) throw naoEncontrado('Funcionário', dados.funcionarioId);
+      if (!f.setor) throw regra(`O colaborador ${f.nome} não está vinculado a uma equipe`);
+      if (dados.tipo === 'TROCA' && !fotos.length) throw regra('Para troca/substituição, anexe ao menos uma foto do EPI atual');
+      const r = criar(null, { ...dados, funcionarioAutorizadoId: f.id }, { setor: f.setor, tipo: dados.tipo });
+      try { await anexar(r, fotos); } catch (e) { cancelar(r); reqs.splice(reqs.indexOf(r), 1); throw e; }
+      return reqResp(r);
+    }],
     ['get', /^\/requisicoes\/(\d+)\/auditoria$/, (m) => {
       obter(+m[1]);
       return logs.filter((l) => l.requisicaoId === +m[1]).sort((a, b) => b.dataHora.localeCompare(a.dataHora) || b.id - a.id);
     }],
-    ['post', /^\/requisicoes\/(\d+)\/cancelar$/, (m, _p, b) => { const r = obter(+m[1]); cancelar(r, b?.motivo); return reqResp(r); }],
+    ['post', /^\/requisicoes\/(\d+)\/cancelar$/, (m, _p, b) => {
+      const r = obterNoEscopo(+m[1]);
+      if (ctx.setorDoUsuario() != null && r.status !== 'SOLICITADA')
+        throw regra('A solicitação já foi analisada pelo almoxarifado: peça o cancelamento a ele');
+      cancelar(r, b?.motivo); return reqResp(r);
+    }],
     ['post', /^\/requisicoes$/, (_m, _p, b) => {
       const o = ctx.ordem(Number(b?.ordemServicoId)); if (!o) throw naoEncontrado('Ordem de serviço', b?.ordemServicoId);
       return reqResp(criar(o, b));
@@ -372,7 +430,7 @@ export function criarRotasRequisicao(ctx: CtxReq) {
       }
       efetivar(r, f, 'FACIAL', score4, null, null);
       log({ evento: 'RETIRADA_FACIAL', sucesso: true, funcionarioId: f.id, requisicaoId: r.id, score, distancia: dist,
-        motivo: `Retirada aprovada · OS ${ctx.ordem(r.ordemId)?.numero}` });
+        motivo: `Retirada aprovada · ${r.ordemId != null ? `OS ${ctx.ordem(r.ordemId)?.numero}` : `equipe ${r.setor}`}` });
       return { aprovado: true, mensagem: 'Identidade confirmada. Retirada registrada.', score: score4, tentativasRestantes: null, requisicao: reqResp(r) };
     }],
     ['post', /^\/requisicoes\/(\d+)\/retirada\/contingencia$/, (m, _p, b) => {

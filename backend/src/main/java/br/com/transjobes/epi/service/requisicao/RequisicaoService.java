@@ -21,7 +21,13 @@ import br.com.transjobes.epi.repository.MovimentacaoRepository;
 import br.com.transjobes.epi.repository.UsuarioRepository;
 import br.com.transjobes.epi.repository.biometria.BiometriaLogRepository;
 import br.com.transjobes.epi.repository.requisicao.RequisicaoMaterialRepository;
+import br.com.transjobes.epi.model.requisicao.RequisicaoAnexo;
 import br.com.transjobes.epi.security.UsuarioLogado;
+import br.com.transjobes.epi.security.Visibilidade;
+import br.com.transjobes.epi.service.anexo.ArmazenamentoAnexos;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
 import br.com.transjobes.epi.service.biometria.AuditoriaBiometricaService;
 import br.com.transjobes.epi.service.biometria.AuditoriaBiometricaService.Registro;
 import br.com.transjobes.epi.service.biometria.BiometriaService;
@@ -68,6 +74,7 @@ public class RequisicaoService {
     private final UsuarioLogado usuarioLogado;
     private final PasswordEncoder encoder;
     private final br.com.transjobes.epi.repository.frota.OrdemServicoRepository ordemRepo;
+    private final ArmazenamentoAnexos armazenamento;
 
     /** Tentativas que falham dentro da janela antes de exigir a contingência. */
     @Value("${app.biometria.tentativas-maximas:5}")
@@ -79,12 +86,37 @@ public class RequisicaoService {
     // ================================================================== consulta
     @Transactional(readOnly = true)
     public List<Response> listar(Status status, Long ordemId) {
-        return repo.buscar(status, ordemId).stream().map(Response::of).toList();
+        return listar(status, ordemId, null, null, null, null);
+    }
+
+    /**
+     * ENCARREGADO: o filtro de equipe é IMPOSTO pelo servidor (o setor do usuário logado), ignorando o que vier na
+     * URL: ele só enxerga as solicitações da própria equipe, nunca as de OS da frota.
+     */
+    @Transactional(readOnly = true)
+    public List<Response> listar(Status status, Long ordemId, String setor, Boolean semOs, LocalDate inicio, LocalDate fim) {
+        if (Visibilidade.ehEncarregado()) {
+            setor = setorDoEncarregado();
+            semOs = true;
+            ordemId = null;
+        }
+        return repo.buscar(status, ordemId, vazio(setor), semOs,
+                        inicio != null ? inicio.atStartOfDay() : null, fim != null ? fim.plusDays(1).atStartOfDay() : null)
+                .stream().map(Response::of).toList();
+    }
+
+    /** Equipes para o filtro do relatório (as dos encarregados cadastrados e as que já têm pedidos). */
+    @Transactional(readOnly = true)
+    public List<String> setores() {
+        if (Visibilidade.ehEncarregado()) return List.of(setorDoEncarregado());
+        java.util.TreeSet<String> s = new java.util.TreeSet<>(usuarioRepo.setoresDeEncarregados());
+        s.addAll(repo.setores());
+        return List.copyOf(s);
     }
 
     @Transactional(readOnly = true)
     public Response buscar(Long id) {
-        return Response.of(obter(id));
+        return Response.of(obterNoEscopo(id));
     }
 
     @Transactional(readOnly = true)
@@ -130,12 +162,20 @@ public class RequisicaoService {
      */
     @Transactional
     public RequisicaoMaterial criar(OrdemServico os, NovaRequest req) {
-        if (!os.isAberta())
+        if (os == null) throw new RegraNegocioException("Informe a ordem de serviço");
+        return criarInterno(os, req, null, RequisicaoMaterial.Tipo.ENTREGA);
+    }
+
+    /** @param os null = solicitação de equipe (setor obrigatório) */
+    private RequisicaoMaterial criarInterno(OrdemServico os, NovaRequest req, String setor, RequisicaoMaterial.Tipo tipo) {
+        if (os != null && !os.isAberta())
             throw new RegraNegocioException("Só é possível requisitar materiais para OS pendente ou em andamento");
 
         Usuario u = usuarioLogado.atual();
         RequisicaoMaterial r = new RequisicaoMaterial();
         r.setOrdemServico(os);
+        r.setSetor(setor);
+        r.setTipo(tipo);
         r.setCriadoPor(u);
         aplicarCabecalho(r, req);
 
@@ -148,6 +188,72 @@ public class RequisicaoService {
             r.adicionarItem(new RequisicaoItem(e, qtd));
         });
         return repo.save(r);
+    }
+
+    // ================================================================== solicitação de equipe (encarregado)
+    /**
+     * Pedido de EPI/material para um colaborador da equipe, com fotos do EPI a substituir.
+     * ENCARREGADO: só para colaborador ativo da PRÓPRIA equipe; vira SOLICITADA (aguarda o almoxarifado, sem reserva).
+     * ADMIN/ALMOXARIFE também podem registrar em nome de uma equipe (a equipe é a do colaborador; reserva na hora).
+     * TROCA exige ao menos uma foto (evidência do estado do EPI devolvido).
+     */
+    @Transactional
+    public Response criarSolicitacaoEquipe(SolicitacaoEquipeRequest req, List<MultipartFile> fotos) {
+        List<MultipartFile> arquivos = fotos == null ? List.of() : fotos.stream().filter(f -> f != null && !f.isEmpty()).toList();
+        if (arquivos.size() > armazenamento.getMaximoPorRequisicao())
+            throw new RegraNegocioException("Envie no máximo " + armazenamento.getMaximoPorRequisicao() + " fotos por solicitação");
+        if (req.tipo() == RequisicaoMaterial.Tipo.TROCA && arquivos.isEmpty())
+            throw new RegraNegocioException("Para troca/substituição, anexe ao menos uma foto do EPI atual");
+
+        Funcionario f = funcionario(req.funcionarioId());
+        String setor;
+        if (Visibilidade.ehEncarregado()) {
+            setor = setorDoEncarregado();
+            // mesmo 404 para "não existe" e "é de outra equipe": não revela colaboradores de outras equipes
+            if (!mesmoSetor(setor, f.getSetor())) throw new RecursoNaoEncontradoException("Funcionário", req.funcionarioId());
+        } else {
+            setor = vazio(f.getSetor());
+            if (setor == null) throw new RegraNegocioException("O colaborador " + f.getNome() + " não está vinculado a uma equipe");
+        }
+
+        RequisicaoMaterial r = criarInterno(null, req.comoNova(), setor, req.tipo());
+        Usuario u = usuarioLogado.atual();
+        List<String> gravados = new java.util.ArrayList<>();
+        // se a transação não for confirmada, apaga os arquivos já gravados (sem órfãos no armazenamento)
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) gravados.forEach(armazenamento::apagar);
+            }
+        });
+        for (MultipartFile arq : arquivos) {
+            ArmazenamentoAnexos.Arquivo a = armazenamento.salvar(arq);
+            gravados.add(a.chave());
+            RequisicaoAnexo anexo = new RequisicaoAnexo();
+            anexo.setNomeOriginal(ArmazenamentoAnexos.nomeSeguro(arq.getOriginalFilename()));
+            anexo.setContentType(a.contentType());
+            anexo.setChaveArmazenamento(a.chave());
+            anexo.setTamanhoBytes(a.tamanho());
+            anexo.setSha256(a.sha256());
+            anexo.setEnviadoEm(LocalDateTime.now());
+            anexo.setEnviadoPor(u);
+            r.adicionarAnexo(anexo);
+        }
+        return Response.of(repo.save(r));
+    }
+
+    public record ConteudoAnexo(byte[] dados, String contentType, String nomeDownload) {}
+
+    /** Foto de uma requisição, conferindo o escopo (encarregado só vê as da própria equipe). */
+    @Transactional(readOnly = true)
+    public ConteudoAnexo lerAnexo(Long requisicaoId, Long anexoId) {
+        RequisicaoMaterial r = obterNoEscopo(requisicaoId);
+        RequisicaoAnexo a = r.getAnexos().stream().filter(x -> x.getId().equals(anexoId)).findFirst()
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Anexo", anexoId));
+        byte[] dados = armazenamento.ler(a.getChaveArmazenamento());
+        if (dados == null) throw new RecursoNaoEncontradoException("Arquivo do anexo", anexoId);
+        String ext = a.getChaveArmazenamento().substring(a.getChaveArmazenamento().lastIndexOf('.'));
+        return new ConteudoAnexo(dados, a.getContentType(), "requisicao-" + requisicaoId + "-foto-" + anexoId + ext);
     }
 
     /** Nova requisição para uma OS já aberta (tela de edição/materiais da OS). */
@@ -170,8 +276,10 @@ public class RequisicaoService {
             throw new RegraNegocioException(r.getStatus() == Status.RETIRADO
                     ? "Esta requisição já foi retirada no almoxarifado: os itens não podem mais ser alterados."
                     : "Requisição " + r.getStatus().name().toLowerCase().replace('_', ' ') + " não pode ser alterada.");
-        if (!r.getOrdemServico().isAberta())
+        if (!r.isOsAbertaOuSemOs())
             throw new RegraNegocioException("A OS " + r.getOrdemServico().getNumero() + " não está mais aberta");
+        if (r.getOrdemServico() == null && req.funcionarioAutorizadoId() == null)
+            throw new RegraNegocioException("Solicitação de equipe precisa do colaborador que vai receber os itens");
 
         Map<Long, Integer> novo = somarPorEpi(req);
         Map<Long, Integer> atual = new java.util.HashMap<>();
@@ -221,7 +329,7 @@ public class RequisicaoService {
         RequisicaoMaterial r = obter(id);
         if (r.getStatus() != Status.SOLICITADA)
             throw new RegraNegocioException("Só solicitações aguardando aprovação podem ser aprovadas");
-        if (!r.getOrdemServico().isAberta())
+        if (!r.isOsAbertaOuSemOs())
             throw new RegraNegocioException("A OS " + r.getOrdemServico().getNumero() + " não está mais aberta");
         Map<Long, Integer> qtd = new java.util.TreeMap<>();
         r.getItens().forEach(i -> qtd.merge(i.getEpi().getId(), i.getQuantidade(), Integer::sum));
@@ -256,7 +364,10 @@ public class RequisicaoService {
 
     @Transactional
     public Response cancelar(Long id, String motivo) {
-        RequisicaoMaterial r = obter(id);
+        RequisicaoMaterial r = obterNoEscopo(id);
+        // o encarregado só desiste do próprio pedido enquanto o almoxarifado ainda não analisou
+        if (Visibilidade.ehEncarregado() && r.getStatus() != Status.SOLICITADA)
+            throw new RegraNegocioException("A solicitação já foi analisada pelo almoxarifado: peça o cancelamento a ele");
         cancelar(r, motivo);
         return Response.of(r);
     }
@@ -353,7 +464,8 @@ public class RequisicaoService {
 
         efetivar(r, f, MetodoValidacao.FACIAL, escala(v.score()), operador, null, null);
         auditoria.registrar(new Registro(Evento.RETIRADA_FACIAL, true, f.getId(), id, operadorId, null,
-                v.score(), v.distancia(), "Retirada aprovada · OS " + r.getOrdemServico().getNumero(), ip));
+                v.score(), v.distancia(), "Retirada aprovada · " + (r.getOrdemServico() != null
+                        ? "OS " + r.getOrdemServico().getNumero() : "equipe " + r.getSetor()), ip));
         return new ResultadoRetirada(true, "Identidade confirmada. Retirada registrada.", escala(v.score()), null, Response.of(r));
     }
 
@@ -399,10 +511,12 @@ public class RequisicaoService {
     private void efetivar(RequisicaoMaterial r, Funcionario f, MetodoValidacao metodo, BigDecimal score,
                           Usuario operador, Usuario supervisor, String justificativa) {
         OrdemServico os = r.getOrdemServico();
-        if (!os.isAberta())
+        if (os != null && !os.isAberta())
             throw new RegraNegocioException("A OS " + os.getNumero() + " não está mais aberta");
 
-        String origem = "Retirada OS nº " + os.getNumero() + (metodo == MetodoValidacao.FACIAL
+        String origem = (os != null ? "Retirada OS nº " + os.getNumero()
+                : "Solicitação #" + r.getId() + (r.getTipo() == RequisicaoMaterial.Tipo.TROCA ? " (troca)" : "") + " · " + r.getSetor())
+                + (metodo == MetodoValidacao.FACIAL
                 ? " · biometria facial (score " + score + ")"
                 : " · contingência autorizada por " + supervisor.getNome());
         BigDecimal total = BigDecimal.ZERO;
@@ -438,8 +552,10 @@ public class RequisicaoService {
             total = total.add(m.getValorTotal());
         }
 
-        os.setCustoPecas(os.getCustoPecas().add(total));
-        if (os.getStatus() == OrdemServico.Status.PENDENTE) os.setStatus(OrdemServico.Status.EM_ANDAMENTO);
+        if (os != null) {
+            os.setCustoPecas(os.getCustoPecas().add(total));
+            if (os.getStatus() == OrdemServico.Status.PENDENTE) os.setStatus(OrdemServico.Status.EM_ANDAMENTO);
+        }
 
         r.setStatus(Status.RETIRADO);
         r.setRetiradoEm(LocalDateTime.now());
@@ -475,6 +591,29 @@ public class RequisicaoService {
 
     private RequisicaoMaterial obter(Long id) {
         return repo.findById(id).orElseThrow(() -> new RecursoNaoEncontradoException("Requisição", id));
+    }
+
+    /**
+     * Para o ENCARREGADO, requisição de outra equipe (ou de OS da frota) responde 404, igual a uma inexistente:
+     * evita IDOR e não revela que o id existe.
+     */
+    private RequisicaoMaterial obterNoEscopo(Long id) {
+        RequisicaoMaterial r = obter(id);
+        if (Visibilidade.ehEncarregado()
+                && (r.getOrdemServico() != null || !mesmoSetor(setorDoEncarregado(), r.getSetor())))
+            throw new RecursoNaoEncontradoException("Requisição", id);
+        return r;
+    }
+
+    private String setorDoEncarregado() {
+        Usuario u = usuarioLogado.atual();
+        if (u == null || vazio(u.getSetor()) == null)
+            throw new org.springframework.security.access.AccessDeniedException("Encarregado sem equipe vinculada");
+        return u.getSetor().trim();
+    }
+
+    static boolean mesmoSetor(String a, String b) {
+        return a != null && b != null && a.trim().equalsIgnoreCase(b.trim());
     }
 
     private RequisicaoMaterial obterPendente(Long id) {

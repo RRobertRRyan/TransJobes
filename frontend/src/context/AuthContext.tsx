@@ -9,6 +9,8 @@ import type { Usuario } from '@/types';
  *  - podeFrota   : veículos, diário, gestão de OS, reservar/editar/aprovar requisições (+ MANUTENCAO)
  *  - podeAbrirOS : abrir OS e pedir materiais (+ SOLICITANTE, cujo pedido aguarda aprovação)
  *  - podeRetirar : atender retiradas no almoxarifado (ADMIN, ALMOXARIFE)
+ *  - encarregado : ENCARREGADO, só solicita para a própria equipe (a API não envia valores nem dados de outras equipes)
+ *  - podeVerValores: custos e preços (R$). Espelha o Visibilidade do backend: todos menos o encarregado.
  */
 interface AuthCtx {
   usuario: Usuario | null;
@@ -18,6 +20,8 @@ interface AuthCtx {
   podeRetirar: boolean;
   /** O pedido de materiais vira reserva direto (true) ou aguarda aprovação (false). */
   podeReservar: boolean;
+  encarregado: boolean;
+  podeVerValores: boolean;
   entrar: (email: string, senha: string) => Promise<void>;
   sair: () => void;
 }
@@ -57,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return {
         usuario, entrar, sair, podeEditar: almox, podeFrota: frota, podeAbrirOS: frota || p === 'SOLICITANTE',
         podeRetirar: almox, podeReservar: frota,
+        encarregado: p === 'ENCARREGADO', podeVerValores: !!p && p !== 'ENCARREGADO',
       };
     },
     [usuario, entrar, sair],

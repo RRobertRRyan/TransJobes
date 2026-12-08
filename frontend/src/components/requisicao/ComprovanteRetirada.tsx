@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import logo from '@/assets/logo-transjobes.jpg';
-import type { Requisicao } from '@/types/requisicao';
+import { TIPO_REQ_LABEL, type Requisicao } from '@/types/requisicao';
 import { moeda } from '@/utils/format';
 
 const dataHora = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -9,14 +9,15 @@ const doisDigitos = (v: number) => String(v).padStart(2, '0');
 /** Código curto que amarra o papel ao registro (requisição + instante da retirada). */
 export function codigoVerificacao(r: Requisicao) {
   const d = r.retiradoEm ? new Date(r.retiradoEm) : new Date(r.criadoEm);
-  return `REQ${r.id}-OS${r.osNumero}-${d.getFullYear()}${doisDigitos(d.getMonth() + 1)}${doisDigitos(d.getDate())}`
+  return `REQ${r.id}-${r.osNumero != null ? `OS${r.osNumero}` : 'EQ'}-${d.getFullYear()}${doisDigitos(d.getMonth() + 1)}${doisDigitos(d.getDate())}`
     + `${doisDigitos(d.getHours())}${doisDigitos(d.getMinutes())}`;
 }
 
 /** Folha A4 do comprovante (só aparece na impressão / PDF). */
 export function FolhaComprovante({ r, reimpressao }: { r: Requisicao; reimpressao: boolean }) {
   const unidades = r.itens.reduce((s, i) => s + i.quantidade, 0);
-  const total = r.valorTotal ?? r.itens.reduce((s, i) => s + i.valorTotal, 0);
+  const total = r.valorTotal ?? r.itens.reduce((s, i) => s + (i.valorTotal ?? 0), 0);
+  const temOs = r.osNumero != null;
   const facial = r.metodoValidacao === 'FACIAL';
   return (
     <article className="comprovante">
@@ -24,21 +25,33 @@ export function FolhaComprovante({ r, reimpressao }: { r: Requisicao; reimpressa
         <img src={logo} alt="Transjobes" className="comprovante__logo" />
         <div className="comprovante__titulo">
           <h1>Comprovante de retirada de materiais</h1>
-          <div>Requisição <strong>#{r.id}</strong> · OS <strong>{r.osNumero}</strong></div>
+          <div>Requisição <strong>#{r.id}</strong> · {temOs ? <>OS <strong>{r.osNumero}</strong></> : <strong>{r.setor}</strong>}</div>
           <div className="comprovante__via">{reimpressao ? `Reimpressão em ${dataHora(new Date().toISOString())}` : 'Via original'}</div>
         </div>
       </header>
 
       <section className="comprovante__grade">
-        <div className="comprovante__bloco">
-          <h2>Ordem de serviço</h2>
-          <dl>
-            <dt>OS nº</dt><dd>{r.osNumero}</dd>
-            <dt>Equipamento</dt><dd>{r.equipamento}</dd>
-            <dt>Serviço</dt><dd>{r.osDescricao}</dd>
-            <dt>Requisitado por</dt><dd>{r.criadoPor ?? '—'} em {dataHora(r.criadoEm)}</dd>
-          </dl>
-        </div>
+        {temOs ? (
+          <div className="comprovante__bloco">
+            <h2>Ordem de serviço</h2>
+            <dl>
+              <dt>OS nº</dt><dd>{r.osNumero}</dd>
+              <dt>Equipamento</dt><dd>{r.equipamento}</dd>
+              <dt>Serviço</dt><dd>{r.osDescricao}</dd>
+              <dt>Requisitado por</dt><dd>{r.criadoPor ?? '—'} em {dataHora(r.criadoEm)}</dd>
+            </dl>
+          </div>
+        ) : (
+          <div className="comprovante__bloco">
+            <h2>Solicitação da equipe</h2>
+            <dl>
+              <dt>Equipe</dt><dd>{r.setor}</dd>
+              <dt>Tipo</dt><dd>{TIPO_REQ_LABEL[r.tipo]}</dd>
+              <dt>Solicitado por</dt><dd>{r.criadoPor ?? '—'} em {dataHora(r.criadoEm)}</dd>
+              <dt>Aprovado por</dt><dd>{r.analisadoPor ?? '—'}</dd>
+            </dl>
+          </div>
+        )}
         <div className="comprovante__bloco">
           <h2>Retirada</h2>
           <dl>
@@ -78,7 +91,8 @@ export function FolhaComprovante({ r, reimpressao }: { r: Requisicao; reimpressa
 
       <p className="comprovante__declaracao">
         Declaro que recebi do almoxarifado os materiais acima relacionados, em perfeitas condições, para uso exclusivo
-        no serviço da OS nº {r.osNumero}. O valor de {moeda(total)} foi lançado no custo de peças da OS e baixado do estoque.
+        {temOs ? <>no serviço da OS nº {r.osNumero}. O valor de {moeda(total)} foi lançado no custo de peças da OS e baixado do estoque.</>
+          : <>no trabalho da {r.setor}{r.tipo === 'TROCA' ? ', em substituição ao EPI desgastado/danificado' : ''}. Valor de {moeda(total)} baixado do estoque.</>}
       </p>
 
       <div className="comprovante__assinaturas">
@@ -115,7 +129,7 @@ export async function imprimirComprovante(r: Requisicao, reimpressao = true) {
   await Promise.all([...host.querySelectorAll('img')].map((img) => img.decode().catch(() => undefined)));
 
   const tituloAnterior = document.title;
-  document.title = `comprovante-retirada-req${r.id}-os${r.osNumero}`; // nome sugerido do PDF
+  document.title = `comprovante-retirada-req${r.id}${r.osNumero != null ? `-os${r.osNumero}` : ''}`; // nome sugerido do PDF
   const limpar = () => {
     if (limparAnterior === limpar) limparAnterior = null;
     if (!host.isConnected) return;

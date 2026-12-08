@@ -11,6 +11,7 @@ import {
   METODO_LABEL, STATUS_REQ_BADGE, STATUS_REQ_LABEL, reqEditavel, type NovaRequisicao, type Requisicao,
 } from '@/types/requisicao';
 import { moeda } from '@/utils/format';
+import { useAuth } from '@/context/AuthContext';
 
 // ===================================================================== rascunho de itens
 export interface LinhaReq { chave: number; epiId: number | ''; quantidade: number }
@@ -59,7 +60,7 @@ export function validarRascunho(r: RascunhoReq, epis: Epi[], folga = new Map<num
 
 const totalRascunho = (r: RascunhoReq, epis: Epi[]) => r.linhas.reduce((s, l) => {
   const e = epis.find((x) => x.id === l.epiId);
-  return s + (e ? e.valorUnitario * (l.quantidade || 0) : 0);
+  return s + (e ? (e.valorUnitario ?? 0) * (l.quantidade || 0) : 0);
 }, 0);
 
 // ===================================================================== editor de itens (linhas + colaborador)
@@ -71,9 +72,19 @@ interface EditorProps {
   folga?: Map<number, number>;
   /** Solicitação sujeita a aprovação: mostra o saldo, mas não limita a quantidade. */
   semLimite?: boolean;
+  /** Pedido de equipe: o colaborador é obrigatório (sem "qualquer colaborador") e não há campo de observações aqui. */
+  colaboradorObrigatorio?: boolean;
+  /** Esconde o bloco colaborador/observações (a tela que usa o editor monta o seu). */
+  semCabecalho?: boolean;
 }
 
-export function EditorItens({ valor, onChange, epis, funcionarios, folga, semLimite }: EditorProps) {
+/** Item no seletor: só dados operacionais. Preço aparece apenas para quem pode ver valores. */
+export const rotuloItem = (x: Epi, disponivel: number, comValor: boolean) =>
+  `${x.codigo} · ${x.descricao}${x.ca ? ` · CA ${x.ca}` : ''} — disp. ${disponivel}${comValor ? ` · ${moeda(x.valorUnitario)}` : ''}`;
+
+export function EditorItens({ valor, onChange, epis, funcionarios, folga, semLimite, colaboradorObrigatorio, semCabecalho }: EditorProps) {
+  // ENCARREGADO: a API já não envia preços; aqui também nenhuma menção a R$ é desenhada
+  const { podeVerValores } = useAuth();
   const setLinha = (chave: number, p: Partial<LinhaReq>) =>
     onChange({ ...valor, linhas: valor.linhas.map((l) => (l.chave === chave ? { ...l, ...p } : l)) });
   const total = useMemo(() => totalRascunho(valor, epis), [valor, epis]);
@@ -92,7 +103,7 @@ export function EditorItens({ valor, onChange, epis, funcionarios, folga, semLim
                 <option value="">Selecione…</option>
                 {epis.map((x) => (
                   <option key={x.id} value={x.id} disabled={!semLimite && disp(x) <= 0 && x.id !== l.epiId}>
-                    {x.codigo} · {x.descricao} — disp. {disp(x)} · {moeda(x.valorUnitario)}
+                    {rotuloItem(x, disp(x), podeVerValores)}
                   </option>
                 ))}
               </select>
@@ -105,9 +116,9 @@ export function EditorItens({ valor, onChange, epis, funcionarios, folga, semLim
               onClick={() => onChange({ ...valor, linhas: valor.linhas.filter((x) => x.chave !== l.chave) })}>
               <Trash2 size={16} />
             </button>
-            {e && (
+            {e && (podeVerValores || excedido) && (
               <div className={`linha-item__info ${excedido ? 'linha-item__info--erro' : ''}`}>
-                {l.quantidade || 0} × {moeda(e.valorUnitario)} = <strong>{moeda(e.valorUnitario * (l.quantidade || 0))}</strong>
+                {podeVerValores && <>{l.quantidade || 0} × {moeda(e.valorUnitario)} = <strong>{moeda((e.valorUnitario ?? 0) * (l.quantidade || 0))}</strong></>}
                 {excedido && (semLimite ? ' · acima do saldo atual: depende de compra/reposição' : ` · disponível só ${disp(e)}`)}
               </div>
             )}
@@ -119,71 +130,26 @@ export function EditorItens({ valor, onChange, epis, funcionarios, folga, semLim
         <Plus size={16} /> Adicionar item
       </button>
 
-      {valor.linhas.length > 0 && (
+      {valor.linhas.length > 0 && !semCabecalho && (
         <div className="form-grade">
-          <Campo label="Colaborador autorizado a retirar">
-            <select value={valor.funcionarioAutorizadoId}
+          <Campo label={colaboradorObrigatorio ? 'Colaborador que vai receber *' : 'Colaborador autorizado a retirar'}>
+            <select value={valor.funcionarioAutorizadoId} required={colaboradorObrigatorio}
               onChange={(ev) => onChange({ ...valor, funcionarioAutorizadoId: ev.target.value === '' ? '' : Number(ev.target.value) })}>
-              <option value="">Qualquer colaborador com biometria ({comBio})</option>
+              <option value="">{colaboradorObrigatorio ? 'Selecione o colaborador…' : `Qualquer colaborador com biometria (${comBio})`}</option>
               {funcionarios.map((f) => (
                 <option key={f.id} value={f.id}>{f.nome} · {f.cargo}{f.biometriaCadastrada ? '' : ' (sem biometria)'}</option>
               ))}
             </select>
           </Campo>
-          <Campo label="Valor estimado">
-            <input disabled value={moeda(total)} />
-          </Campo>
+          {podeVerValores && (
+            <Campo label="Valor estimado">
+              <input disabled value={moeda(total)} />
+            </Campo>
+          )}
           <Campo label="Observações para o almoxarifado" inteiro>
             <input value={valor.observacoes} maxLength={255} onChange={(ev) => onChange({ ...valor, observacoes: ev.target.value })} />
           </Campo>
         </div>
-      )}
-    </div>
-  );
-}
-
-// ===================================================================== abertura da OS (rascunho opcional)
-interface RascunhoProps {
-  valor: RascunhoReq;
-  onChange: (r: RascunhoReq) => void;
-  epis: Epi[];
-  funcionarios: Funcionario[];
-  podeReservar: boolean;
-  bloqueada: boolean;
-}
-
-/** Seção opcional do modal "Abrir OS": a OS pode ser aberta sem peças (ex.: corretiva aguardando diagnóstico). */
-export function RascunhoRequisicao({ valor, onChange, epis, funcionarios, podeReservar, bloqueada }: RascunhoProps) {
-  const aberto = valor.linhas.length > 0;
-  return (
-    <div className="inteiro secao-form">
-      <div className="secao-form__cab">
-        <h3 className="secao-form__titulo"><PackagePlus size={18} /> Materiais / peças <span className="badge badge--neutro">opcional</span></h3>
-        {aberto && (
-          <button type="button" className="btn btn--chip" onClick={() => onChange(rascunhoVazio())}><X size={14} /> Sem materiais agora</button>
-        )}
-      </div>
-      {bloqueada ? (
-        <div className="alerta alerta--ca">OS concluída ou cancelada não recebe requisições.</div>
-      ) : !aberto ? (
-        <>
-          <p className="secao-form__sub">
-            Pode abrir a OS sem peças (por exemplo, aguardando diagnóstico) e requisitar depois, em <strong>Materiais</strong> na lista de OS.
-          </p>
-          <button type="button" className="btn" style={{ alignSelf: 'flex-start' }}
-            onClick={() => onChange({ ...valor, linhas: [novaLinha()] })}>
-            <Plus size={16} /> Requisitar materiais / peças
-          </button>
-        </>
-      ) : (
-        <>
-          <p className="secao-form__sub">
-            {podeReservar
-              ? <>Ao salvar, os itens ficam <strong>reservados</strong> no estoque e são baixados na retirada com biometria facial.</>
-              : <>Seu pedido será <strong>analisado pela manutenção/almoxarifado</strong>. Nada é reservado até a aprovação.</>}
-          </p>
-          <EditorItens valor={valor} onChange={onChange} epis={epis} funcionarios={funcionarios} semLimite={!podeReservar} />
-        </>
       )}
     </div>
   );
@@ -225,6 +191,7 @@ type Acao = { id: number; tipo: 'cancelar' | 'rejeitar'; motivo: string } | null
 export function MateriaisOS({ ordem, epis, funcionarios, podeReservar, podeRetirar, onAlterado, onLista }: MateriaisProps) {
   const avisar = useToast();
   const navigate = useNavigate();
+  const { podeVerValores } = useAuth();
   const [reqs, setReqs] = useState<Requisicao[] | null>(null);
   const [editando, setEditando] = useState<{ id: number; r: RascunhoReq } | null>(null);
   const [nova, setNova] = useState<RascunhoReq>(rascunhoVazio);
@@ -312,7 +279,7 @@ export function MateriaisOS({ ordem, epis, funcionarios, podeReservar, podeRetir
         ) : (
           <ul className="req-card__itens">
             {r.itens.map((i) => (
-              <li key={i.id}><strong>{i.quantidade}×</strong> {i.epiDescricao} <span className="req-card__meta">· {i.epiCodigo} · {moeda(i.valorTotal)}</span></li>
+              <li key={i.id}><strong>{i.quantidade}×</strong> {i.epiDescricao} <span className="req-card__meta">· {i.epiCodigo}{podeVerValores && <> · {moeda(i.valorTotal)}</>}</span></li>
             ))}
           </ul>
         )}
@@ -322,9 +289,9 @@ export function MateriaisOS({ ordem, epis, funcionarios, podeReservar, podeRetir
             {r.status === 'RETIRADO' ? (
               <>Retirado por <strong>{r.retiradoPorNome}</strong> em {new Date(r.retiradoEm!).toLocaleString('pt-BR')} ·{' '}
                 {METODO_LABEL[r.metodoValidacao!]}{r.scoreBiometrico != null ? ` (score ${Number(r.scoreBiometrico).toFixed(2)})` : ''} ·
-                {' '}<strong>{moeda(r.valorTotal)}</strong> lançado no custo</>
+                {podeVerValores && <>{' '}<strong>{moeda(r.valorTotal)}</strong> lançado no custo</>}</>
             ) : (
-              <>Retirada por: {r.funcionarioAutorizadoNome ?? 'qualquer colaborador com biometria'} · estimado {moeda(r.valorEstimado)}
+              <>Retirada por: {r.funcionarioAutorizadoNome ?? 'qualquer colaborador com biometria'}{podeVerValores && <> · estimado {moeda(r.valorEstimado)}</>}
                 {r.criadoPor && <> · pedido por {r.criadoPor}</>}
                 {r.atualizadoPor && <> · alterado por {r.atualizadoPor}</>}
                 {r.analisadoPor && r.status === 'AGUARDANDO_RETIRADA' && <> · aprovado por {r.analisadoPor}</>}</>
@@ -397,7 +364,7 @@ export function MateriaisOS({ ordem, epis, funcionarios, podeReservar, podeRetir
   return (
     <div className="inteiro secao-form">
       <div className="secao-form__cab">
-        <h3 className="secao-form__titulo"><PackagePlus size={18} /> Materiais / peças da OS {ordem.numero}</h3>
+        <h3 className="secao-form__titulo"><PackagePlus size={18} /> Materiais do almoxarifado · OS {ordem.numero}</h3>
       </div>
       <p className="secao-form__sub">
         Alterações de materiais são aplicadas <strong>na hora</strong> e refletem no saldo reservado do estoque.

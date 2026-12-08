@@ -11,10 +11,17 @@ import PainelFrotaPage from './pages/frota/PainelFrotaPage';
 import VeiculosPage from './pages/frota/VeiculosPage';
 import DiarioBordoPage from './pages/frota/DiarioBordoPage';
 import OrdensServicoPage from './pages/frota/OrdensServicoPage';
+import SolicitacoesPage from './pages/SolicitacoesPage';
 
 function RotaPrivada({ children }: { children: JSX.Element }) {
   const { usuario } = useAuth();
   return usuario ? children : <Navigate to="/login" replace />;
+}
+
+/** Telas internas do almoxarifado/frota: o encarregado é levado para a tela da equipe dele. */
+function SemEncarregado({ children }: { children: JSX.Element }) {
+  const { encarregado } = useAuth();
+  return encarregado ? <Navigate to="/solicitacoes" replace /> : children;
 }
 
 export default function App() {
@@ -28,16 +35,17 @@ export default function App() {
           </RotaPrivada>
         }
       >
-        <Route index element={<VisaoGeralPage />} />
-        <Route path="estoque" element={<EpisPage />} />
-        <Route path="entradas" element={<MovimentacoesPage modo="entradas" />} />
-        <Route path="saidas" element={<MovimentacoesPage modo="saidas" />} />
-        <Route path="retirada" element={<RetiradaBiometricaPage />} />
-        <Route path="funcionarios" element={<FuncionariosPage />} />
-        <Route path="frota" element={<PainelFrotaPage />} />
-        <Route path="frota/veiculos" element={<VeiculosPage />} />
-        <Route path="frota/diario" element={<DiarioBordoPage />} />
-        <Route path="frota/ordens" element={<OrdensServicoPage />} />
+        <Route index element={<SemEncarregado><VisaoGeralPage /></SemEncarregado>} />
+        <Route path="estoque" element={<SemEncarregado><EpisPage /></SemEncarregado>} />
+        <Route path="entradas" element={<SemEncarregado><MovimentacoesPage modo="entradas" /></SemEncarregado>} />
+        <Route path="saidas" element={<SemEncarregado><MovimentacoesPage modo="saidas" /></SemEncarregado>} />
+        <Route path="retirada" element={<SemEncarregado><RetiradaBiometricaPage /></SemEncarregado>} />
+        <Route path="funcionarios" element={<SemEncarregado><FuncionariosPage /></SemEncarregado>} />
+        <Route path="frota" element={<SemEncarregado><PainelFrotaPage /></SemEncarregado>} />
+        <Route path="frota/veiculos" element={<SemEncarregado><VeiculosPage /></SemEncarregado>} />
+        <Route path="frota/diario" element={<SemEncarregado><DiarioBordoPage /></SemEncarregado>} />
+        <Route path="frota/ordens" element={<SemEncarregado><OrdensServicoPage /></SemEncarregado>} />
+        <Route path="solicitacoes" element={<SolicitacoesPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -6,7 +6,14 @@ import br.com.transjobes.epi.service.requisicao.RequisicaoService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -21,10 +28,48 @@ public class RequisicaoController {
 
     private final RequisicaoService service;
 
+    /**
+     * @param setor  equipe (relatório por encarregado/setor). Para o ENCARREGADO é sempre a dele, imposta pelo servidor.
+     * @param equipe true = só solicitações de equipe (sem OS) · false = só de OS
+     * @param inicio/fim período de abertura (yyyy-MM-dd)
+     */
     @GetMapping
     public List<Response> listar(@RequestParam(required = false) RequisicaoMaterial.Status status,
-                                 @RequestParam(required = false) Long ordemId) {
-        return service.listar(status, ordemId);
+                                 @RequestParam(required = false) Long ordemId,
+                                 @RequestParam(required = false) String setor,
+                                 @RequestParam(required = false) Boolean equipe,
+                                 @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate inicio,
+                                 @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fim) {
+        return service.listar(status, ordemId, setor, equipe, inicio, fim);
+    }
+
+    @GetMapping("/setores")
+    public List<String> setores() {
+        return service.setores();
+    }
+
+    /**
+     * Solicitação de equipe (encarregado) com fotos, numa única requisição multipart:
+     * parte "dados" (JSON de SolicitacaoEquipeRequest) + partes "fotos" (JPG/PNG/WEBP, até 5 MB cada).
+     */
+    @PostMapping(value = "/solicitacao", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public Response solicitar(@Valid @RequestPart("dados") SolicitacaoEquipeRequest dados,
+                              @RequestPart(name = "fotos", required = false) List<MultipartFile> fotos) {
+        return service.criarSolicitacaoEquipe(dados, fotos);
+    }
+
+    /** Foto anexada: só com login e dentro do escopo. Nunca é servida como HTML/script (nosniff + tipo fixo). */
+    @GetMapping("/{id}/anexos/{anexoId}")
+    public ResponseEntity<byte[]> anexo(@PathVariable Long id, @PathVariable Long anexoId) {
+        var a = service.lerAnexo(id, anexoId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(a.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(a.nomeDownload()).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .cacheControl(CacheControl.noStore().cachePrivate())
+                .body(a.dados());
     }
 
     @GetMapping("/{id}")
@@ -38,7 +83,7 @@ public class RequisicaoController {
     }
 
     @PostMapping
-    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    @ResponseStatus(HttpStatus.CREATED)
     public Response criar(@Valid @RequestBody NovaParaOsRequest req) {
         return service.criarParaOs(req);
     }

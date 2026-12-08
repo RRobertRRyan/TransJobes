@@ -1,5 +1,6 @@
 package br.com.transjobes.epi.security;
 
+import br.com.transjobes.epi.repository.UsuarioRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,12 +15,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.List;
 
-/** Lê o token "Authorization: Bearer ..." e autentica a requisição. */
+/**
+ * Lê o token "Authorization: Bearer ..." e autentica a requisição.
+ * A assinatura e a validade vêm do JWT, mas o usuário e o perfil são conferidos no banco a cada requisição:
+ * conta desativada ou perfil rebaixado perdem o acesso na hora, sem esperar o token expirar.
+ */
 @Component
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final UsuarioRepository usuarios;
 
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
@@ -28,9 +34,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ")) {
             try {
                 var claims = jwtService.validar(header.substring(7));
-                var auth = new UsernamePasswordAuthenticationToken(claims.getSubject(), null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + claims.get("perfil", String.class))));
-                SecurityContextHolder.getContext().setAuthentication(auth);
+                usuarios.findByEmailIgnoreCase(claims.getSubject())
+                        .filter(u -> Boolean.TRUE.equals(u.getAtivo()))
+                        .ifPresentOrElse(u -> SecurityContextHolder.getContext().setAuthentication(
+                                new UsernamePasswordAuthenticationToken(u.getEmail(), null,
+                                        List.of(new SimpleGrantedAuthority("ROLE_" + u.getPerfil().name())))),
+                                SecurityContextHolder::clearContext);
             } catch (Exception e) {
                 SecurityContextHolder.clearContext(); // token inválido/expirado -> 401 adiante
             }

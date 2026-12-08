@@ -51,3 +51,19 @@ frontend/public/models/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ================= Fotos anexadas às solicitações (dados de produção / testes locais)
+dados/
+backend/dados/
+
+# ================= Dumps e backups de banco (podem conter dados pessoais — LGPD)
+# (as migrations em backend/src/main/resources/db/migration/*.sql continuam versionadas)
+*.dump
+*.sql.gz
+*.sql.zip
+*.bak
+dumps/
+backup/
+backups/
+dump-*.sql
+backup-*.sql

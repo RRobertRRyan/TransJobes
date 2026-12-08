@@ -16,6 +16,7 @@ const TITULOS: Record<string, string> = {
   '/frota/veiculos': 'Veículos e Máquinas',
   '/frota/diario': 'Diário de Bordo',
   '/frota/ordens': 'Ordens de Serviço',
+  '/solicitacoes': 'Solicitações de EPI das equipes',
 };
 
 export default function AppLayout() {

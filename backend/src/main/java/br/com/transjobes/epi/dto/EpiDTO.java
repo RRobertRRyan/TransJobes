@@ -2,6 +2,7 @@ package br.com.transjobes.epi.dto;
 
 import br.com.transjobes.epi.model.Epi;
 import br.com.transjobes.epi.model.StatusEstoque;
+import br.com.transjobes.epi.security.Visibilidade;
 import jakarta.validation.constraints.*;
 
 import java.math.BigDecimal;
@@ -29,10 +30,14 @@ public final class EpiDTO {
 
         public static Response of(Epi e) {
             boolean vencido = e.getValidadeCa() != null && e.getValidadeCa().isBefore(LocalDate.now());
+            // ENCARREGADO: só dados operacionais (código, descrição, CA, saldo). Sem preço, valor em estoque e
+            // observações internas (podem citar fornecedor/nota fiscal).
+            boolean valores = Visibilidade.podeVerValores();
             return new Response(e.getId(), e.getCodigo(), e.getDescricao(), e.getCategoria(), e.getCa(),
-                    e.getValidadeCa(), e.getEstoqueMinimo(), e.getEstoqueMaximo(), e.getValorUnitario(),
-                    e.getSaldoAtual(), e.getSaldoReservado(), e.getSaldoDisponivel(), e.getValorUnitario().multiply(BigDecimal.valueOf(Math.max(0, e.getSaldoAtual()))),
-                    e.getStatus(), vencido, e.getObservacoes());
+                    e.getValidadeCa(), e.getEstoqueMinimo(), e.getEstoqueMaximo(), valores ? e.getValorUnitario() : null,
+                    e.getSaldoAtual(), e.getSaldoReservado(), e.getSaldoDisponivel(),
+                    valores ? e.getValorUnitario().multiply(BigDecimal.valueOf(Math.max(0, e.getSaldoAtual()))) : null,
+                    e.getStatus(), vencido, valores ? e.getObservacoes() : null);
         }
     }
 }

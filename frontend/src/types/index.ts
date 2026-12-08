@@ -1,8 +1,15 @@
-export type Perfil = 'ADMIN' | 'ALMOXARIFE' | 'MANUTENCAO' | 'SOLICITANTE' | 'CONSULTA';
+export type Perfil = 'ADMIN' | 'ALMOXARIFE' | 'MANUTENCAO' | 'SOLICITANTE' | 'CONSULTA' | 'ENCARREGADO';
 export const PERFIL_LABEL: Record<Perfil, string> = {
   ADMIN: 'Administrador', ALMOXARIFE: 'Almoxarife', MANUTENCAO: 'Manutenção (técnico/planejador)',
-  SOLICITANTE: 'Solicitante (operador)', CONSULTA: 'Consulta',
+  SOLICITANTE: 'Solicitante (operador)', CONSULTA: 'Consulta', ENCARREGADO: 'Encarregado de equipe',
 };
+/** Equipes dos encarregados (o setor do colaborador define a equipe dele). */
+export const EQUIPES = [
+  'Equipe Itiquira - MT (Thiago Castro)',
+  'Equipe Itiquira - MT (Francineuto)',
+  'Equipe Inocência - MS',
+] as const;
+
 export type StatusEstoque = 'ABAIXO_MINIMO' | 'OK' | 'ACIMA_MAXIMO';
 export type TipoMovimentacao = 'ENTRADA' | 'ENTREGA' | 'DEVOLUCAO' | 'BAIXA';
 
@@ -11,6 +18,8 @@ export interface Usuario {
   nome: string;
   email: string;
   perfil: Perfil;
+  /** Equipe do ENCARREGADO (ex.: "Equipe Inocência - MS"). */
+  setor?: string | null;
 }
 
 export interface LoginResponse {

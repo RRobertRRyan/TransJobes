@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Boxes, Download, HardHat, Plus, ShieldAlert, ShieldCheck, TrendingUp, Warehouse, X } from 'lucide-react';
-import { dashboardApi, epiApi, type EpiFiltro } from '@/api/services';
-import { mensagemErro } from '@/api/http';
+import { Boxes, Download, HardHat, Plus, ShieldAlert, ShieldCheck, TrendingUp, Upload, Warehouse, X } from 'lucide-react';
+import { dashboardApi, epiApi, planilhaApi, type EpiFiltro } from '@/api/services';
+import { MODO_DEMO, mensagemErro } from '@/api/http';
+import ModalImportacaoPlanilha from '@/components/ui/ModalImportacaoPlanilha';
 import { useCarregar } from '@/hooks/useCarregar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
@@ -52,6 +53,28 @@ export default function EpisPage() {
   const [modal, setModal] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [excluir, setExcluir] = useState<Epi | null>(null);
+  const [importar, setImportar] = useState(false);
+  const [exportando, setExportando] = useState(false);
+
+  // planilha local (o que está na tela) — usada pelos perfis só de leitura e no modo demonstração
+  const exportarLocal = () => exportarXlsx('estoque-epis', linhas.map((e) => ({
+    'Código': e.codigo, 'Descrição': e.descricao, 'Categoria': e.categoria, 'CA': e.ca, 'Validade do CA': e.validadeCa,
+    'Estoque mínimo': e.estoqueMinimo, 'Estoque máximo': e.estoqueMaximo, 'Saldo': e.saldoAtual,
+    'Reservado p/ OS': e.saldoReservado, 'Disponível': e.saldoDisponivel, 'Valor unitário': e.valorUnitario,
+    'Valor em estoque': e.valorEmEstoque, 'Situação': STATUS_ROTULO[e.status],
+  })), { aba: 'Estoque de EPIs' });
+  // relatório do servidor com os filtros ativos (cabeçalho formatado, totais, proteção contra fórmulas)
+  async function exportarPlanilha() {
+    setExportando(true);
+    try {
+      if (MODO_DEMO) exportarLocal();
+      else await planilhaApi.exportarEstoque(filtro);
+    } catch (e) {
+      avisar(mensagemErro(e), true);
+    } finally {
+      setExportando(false);
+    }
+  }
 
   const abrir = (epi?: Epi) => {
     setEditando(epi ?? null);
@@ -124,7 +147,15 @@ export default function EpisPage() {
           <h2 style={{ margin: 0 }}>Estoque de EPIs e Uniformes</h2>
           <p>Cadastro de itens, níveis mínimo/máximo e situação do estoque.</p>
         </div>
-        {podeEditar && <button className="btn btn--primario" onClick={() => abrir()}><Plus size={16} /> Novo EPI</button>}
+        {podeEditar && (
+          <div className="acoes-cabecalho">
+            <button className="btn" onClick={() => setImportar(true)}><Upload size={16} /> Importar planilha</button>
+            <button className="btn" onClick={exportarPlanilha} disabled={exportando}>
+              <Download size={16} /> {exportando ? 'Gerando…' : 'Exportar planilha'}
+            </button>
+            <button className="btn btn--primario" onClick={() => abrir()}><Plus size={16} /> Novo EPI</button>
+          </div>
+        )}
       </div>
 
       {d && (
@@ -170,15 +201,11 @@ export default function EpisPage() {
               <option value="ACIMA_MAXIMO">Acima do máximo</option>
             </select>
           </Campo>
-          <button className="btn" style={{ marginLeft: 'auto' }}
-            onClick={() => exportarXlsx('estoque-epis', linhas.map((e) => ({
-              'Código': e.codigo, 'Descrição': e.descricao, 'Categoria': e.categoria, 'CA': e.ca, 'Validade do CA': e.validadeCa,
-              'Estoque mínimo': e.estoqueMinimo, 'Estoque máximo': e.estoqueMaximo, 'Saldo': e.saldoAtual,
-              'Reservado p/ OS': e.saldoReservado, 'Disponível': e.saldoDisponivel, 'Valor unitário': e.valorUnitario,
-              'Valor em estoque': e.valorEmEstoque, 'Situação': STATUS_ROTULO[e.status],
-            })), { aba: 'Estoque de EPIs' })}>
-            <Download size={16} /> Exportar Excel
-          </button>
+          {!podeEditar && (
+            <button className="btn" style={{ marginLeft: 'auto' }} onClick={exportarLocal}>
+              <Download size={16} /> Exportar Excel
+            </button>
+          )}
         </div>
         {(caVencendo || itemUrl) && (
           <div className="filtro-ativo">
@@ -216,6 +243,11 @@ export default function EpisPage() {
         </Campo>
         <Campo label="Observações" inteiro><textarea rows={2} value={form.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} /></Campo>
       </FormModal>
+
+      {podeEditar && (
+        <ModalImportacaoPlanilha modulo="estoque" aberto={importar} onFechar={() => setImportar(false)}
+          onImportado={() => { lista.recarregar(); dash.recarregar(); }} />
+      )}
 
       <ConfirmDialog aberto={!!excluir} onCancelar={() => setExcluir(null)} onConfirmar={confirmarExclusao}
         mensagem={<>Excluir o EPI <strong>{excluir?.descricao}</strong>? O histórico de movimentações será mantido.</>} />

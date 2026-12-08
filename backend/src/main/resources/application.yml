@@ -2,18 +2,29 @@ server:
   port: ${PORT:8080}           # o Railway define PORT; local continua 8080
   servlet:
     context-path: /
+  # atrás do proxy do Railway/Vercel: usa X-Forwarded-* para IP real (limite de tentativas de login) e https
+  forward-headers-strategy: framework
+  # respostas de erro nunca expõem stack trace, mensagem interna ou detalhes de SQL
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+    include-exception: false
 
 spring:
   application:
     name: transjobes-epi
   datasource:
-    url: ${DB_URL:jdbc:mysql://localhost:3306/transjobes_epi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Sao_Paulo&characterEncoding=UTF-8}
-    username: ${DB_USER:transjobes}
-    password: ${DB_PASSWORD:transjobes123}
+    # Sem valores padrão: em produção TODAS vêm do ambiente (ver .env.example).
+    # Para desenvolvimento local, ative o perfil "dev" (application-dev.yml).
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: validate          # o schema é controlado pelo Flyway
     open-in-view: false
+    show-sql: false               # não registra SQL (com valores) no log
     properties:
       hibernate:
         format_sql: true
@@ -21,29 +32,55 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      # limite do servidor web; o limite por foto (5 MB) é conferido em ArmazenamentoAnexos
+      max-file-size: 6MB
+      max-request-size: 32MB
   jackson:
     time-zone: America/Sao_Paulo
     date-format: yyyy-MM-dd
 
 app:
   jwt:
-    secret: ${JWT_SECRET:dHJhbnNqb2Jlcy1lcGktY2hhdmUtc2VjcmV0YS1kZS1kZXNlbnZvbHZpbWVudG8tMjAyNg==}
+    secret: ${JWT_SECRET}            # Base64 de >= 32 bytes aleatórios (recomendado 64)
     expiration-minutes: 480
   cors:
-    allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
+    allowed-origins: ${CORS_ORIGINS:}
   biometria:
     # Chave AES-256 (Base64 de 32 bytes) que cifra os descritores faciais. TROQUE em produção:
     #   openssl rand -base64 32   ->  variável de ambiente BIOMETRIA_CHAVE
-    chave: ${BIOMETRIA_CHAVE:dHJhbnNqb2Jlcy1iaW9tZXRyaWEtY2hhdmUtZGV2LTI=}
+    chave: ${BIOMETRIA_CHAVE}
     distancia-maxima: 0.5          # distância euclidiana máx. para "mesma pessoa" (face-api sugere 0.6)
     score-deteccao-minimo: 0.6     # confiança mínima de detecção do rosto
     tentativas-maximas: 5          # falhas faciais por requisição antes de exigir contingência
     janela-tentativas-minutos: 15
+  login:
+    max-tentativas: ${LOGIN_MAX_TENTATIVAS:5}   # falhas seguidas por e-mail antes do bloqueio
+    bloqueio-minutos: ${LOGIN_BLOQUEIO_MINUTOS:15}
+  anexos:
+    # fotos das solicitações: diretório PRIVADO (no Railway, monte um Volume aqui; o disco do contêiner é apagado no deploy)
+    diretorio: ${ANEXOS_DIR:./dados/anexos}
+    tamanho-max-mb: 5
+    max-por-requisicao: 5
+  planilhas:
+    # importação de planilhas (.xlsx/.csv): conferido no serviço, além do limite multipart acima
+    tamanho-max-mb: 5
+    max-linhas: 5000
+  encarregados:
+    # senha do PRIMEIRO acesso de cada encarregado (mín. 12 caracteres); depois cada um troca a sua no sistema
+    thiago-senha: ${ENCARREGADO_THIAGO_SENHA:}
+    francineuto-senha: ${ENCARREGADO_FRANCINEUTO_SENHA:}
+    inocencia-senha: ${ENCARREGADO_INOCENCIA_SENHA:}
   admin:
     nome: Administrador Transjobes
     email: admin@transjobes.com.br
-    senha: ${ADMIN_PASSWORD:admin123}
+    senha: ${ADMIN_PASSWORD}         # usada só na 1ª inicialização (cria o admin)
 
 springdoc:
+  # documentação da API desligada por padrão (não expor a superfície da API em produção)
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
   swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
     path: /swagger-ui.html

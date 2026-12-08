@@ -33,6 +33,7 @@ public class FuncionarioService {
     private final MovimentacaoRepository movRepo;
     private final BiometriaService biometriaService;
     private final RequisicaoMaterialRepository requisicaoRepo;
+    private final br.com.transjobes.epi.security.UsuarioLogado usuarioLogado;
 
     @Transactional(readOnly = true)
     public List<FuncionarioDTO.Response> listar(String busca, String cargo, Boolean ativo) {
@@ -45,7 +46,17 @@ public class FuncionarioService {
                 .collect(Collectors.groupingBy(m -> m.getFuncionario().getId()));
         var biometrias = biometriaService.resumo();
 
+        // ENCARREGADO: só colaboradores ATIVOS da própria equipe (filtro imposto pelo servidor, contra IDOR)
+        final String equipe;
+        if (br.com.transjobes.epi.security.Visibilidade.ehEncarregado()) {
+            var u = usuarioLogado.atual();
+            equipe = u != null && u.getSetor() != null ? u.getSetor().trim() : "\u0000sem-equipe";
+            ativo = true;
+        } else {
+            equipe = null;
+        }
         return repo.buscar(vazioParaNull(busca), vazioParaNull(cargo), ativo).stream()
+                .filter(f -> equipe == null || (f.getSetor() != null && f.getSetor().trim().equalsIgnoreCase(equipe)))
                 .map(f -> {
                     var lista = porFunc.getOrDefault(f.getId(), List.of());
                     long itens = lista.stream().mapToLong(Movimentacao::getQuantidade).sum();

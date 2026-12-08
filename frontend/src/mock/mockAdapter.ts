@@ -11,6 +11,7 @@ import dadosIniciais from './dados.json';
 import { criarRotasFrota, equipamentoDe, ordemPorId } from './mockFrota';
 import { criarRotasRequisicao } from './mockRequisicao';
 import type { ItemRanking, SerieMensal, StatusEstoque, TipoMovimentacao } from '@/types';
+import { EQUIPES } from '@/types';
 
 // ------------------------------------------------------------------ modelo em memória
 interface EpiM {
@@ -36,20 +37,36 @@ type Dados = { epis: EpiM[]; funcionarios: FuncM[]; movimentacoes: MovM[] };
 const db: Dados = JSON.parse(JSON.stringify(dadosIniciais));
 db.epis.forEach((e) => { e.saldoReservado ??= 0; });
 let seq = 10_000;
-/** Usuários do modo demo (um por perfil). */
-const USUARIOS = [
+/** Usuários do modo demo (um por perfil + os 3 encarregados, cada um com a sua equipe). */
+interface UsuarioDemo { id: number; nome: string; email: string; perfil: string; senha: string; setor?: string }
+const USUARIOS: UsuarioDemo[] = [
   { id: 1, nome: 'Administrador Transjobes', email: 'admin@transjobes.com.br', perfil: 'ADMIN', senha: 'admin123' },
   { id: 2, nome: 'Almoxarife Transjobes', email: 'almox@transjobes.com.br', perfil: 'ALMOXARIFE', senha: 'almox123' },
   { id: 3, nome: 'Técnico de Manutenção', email: 'manutencao@transjobes.com.br', perfil: 'MANUTENCAO', senha: 'manut123' },
   { id: 4, nome: 'Operador Solicitante', email: 'operador@transjobes.com.br', perfil: 'SOLICITANTE', senha: 'operador123' },
   { id: 5, nome: 'Usuário Consulta', email: 'consulta@transjobes.com.br', perfil: 'CONSULTA', senha: 'consulta123' },
-] as const;
-type UsuarioDemo = (typeof USUARIOS)[number];
+  { id: 6, nome: 'Thiago Castro', email: 'thiago.castro@transjobes.com.br', perfil: 'ENCARREGADO', senha: 'encarregado123', setor: EQUIPES[0] },
+  { id: 7, nome: 'Francineuto', email: 'francineuto@transjobes.com.br', perfil: 'ENCARREGADO', senha: 'encarregado123', setor: EQUIPES[1] },
+  { id: 8, nome: 'Encarregado Equipe Inocência', email: 'encarregado.inocencia@transjobes.com.br', perfil: 'ENCARREGADO', senha: 'encarregado123', setor: EQUIPES[2] },
+];
+// demo: distribui alguns colaboradores ativos pelas 3 equipes para os encarregados terem quem atender
+db.funcionarios.filter((f) => f.ativo).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).slice(0, 12)
+  .forEach((f, i) => { f.setor = EQUIPES[Math.floor(i / 4)]; });
+const ehEncarregado = () => USUARIO.perfil === 'ENCARREGADO';
 const semSenha = ({ senha: _s, ...u }: UsuarioDemo) => u; // eslint-disable-line @typescript-eslint/no-unused-vars
 let USUARIO: UsuarioDemo = USUARIOS[0];
 
 /** Mesmo RBAC do SecurityConfig do backend. */
 function autorizado(metodo: string, url: string, perfil: string) {
+  if (metodo === 'put' && url === '/auth/senha') return true;
+  // ENCARREGADO: lista fechada (a equipe é filtrada nas rotas e os valores saem nulos)
+  if (perfil === 'ENCARREGADO') {
+    if (metodo === 'get') return /^\/(auth\/me|epis|funcionarios|requisicoes|requisicoes\/setores|requisicoes\/\d+|requisicoes\/\d+\/anexos\/\d+)$/.test(url);
+    return metodo === 'post' && /^\/requisicoes\/(solicitacao|\d+\/cancelar)$/.test(url);
+  }
+  if (metodo === 'post' && url === '/requisicoes/solicitacao') return ['ADMIN', 'ALMOXARIFE'].includes(perfil);
+  // planilhas (modelo, importação, relatórios com R$/CPF): só o almoxarifado, como no backend
+  if (url.startsWith('/planilhas')) return ['ADMIN', 'ALMOXARIFE'].includes(perfil);
   if (metodo === 'get') {
     if (/^\/funcionarios\/\d+\/biometria$|^\/requisicoes\/\d+\/auditoria$/.test(url)) return ['ADMIN', 'ALMOXARIFE'].includes(perfil);
     return true;
@@ -89,11 +106,15 @@ const status = (e: EpiM): StatusEstoque =>
   e.saldoAtual < e.estoqueMinimo ? 'ABAIXO_MINIMO' : e.saldoAtual > e.estoqueMaximo ? 'ACIMA_MAXIMO' : 'OK';
 const valorEstoque = (l: EpiM[]) => l.reduce((s, e) => s + Math.max(0, e.saldoAtual) * e.valorUnitario, 0);
 
-const epiResp = (e: EpiM) => ({
-  ...e, valorEmEstoque: Math.max(0, e.saldoAtual) * e.valorUnitario, status: status(e),
-  saldoDisponivel: Math.max(0, e.saldoAtual - e.saldoReservado),
-  caVencido: !!e.validadeCa && e.validadeCa < hoje(),
-});
+const epiResp = (e: EpiM) => {
+  const r = {
+    ...e, valorEmEstoque: Math.max(0, e.saldoAtual) * e.valorUnitario as number | null, status: status(e),
+    saldoDisponivel: Math.max(0, e.saldoAtual - e.saldoReservado),
+    caVencido: !!e.validadeCa && e.validadeCa < hoje(),
+  };
+  // = EpiDTO do backend: o encarregado não recebe preço, valor em estoque nem observações internas
+  return ehEncarregado() ? { ...r, valorUnitario: null, valorEmEstoque: null, observacoes: null } : r;
+};
 const movResp = (m: MovM) => {
   const e = epi(m.epiId)!;
   const f = func(m.funcionarioId);
@@ -106,8 +127,11 @@ function funcResp(f: FuncM) {
   const l = db.movimentacoes.filter((m) => m.tipo === 'ENTREGA' && m.funcionarioId === f.id);
   const datas = l.map((m) => m.data).sort();
   const bio = req.ganchos.biometriaCadastrada(f.id);
-  return { ...f, itensRecebidos: qtd(l), custoTotal: soma(l), ultimaRetirada: datas[datas.length - 1] ?? null,
-    biometriaCadastrada: !!bio, biometriaAtualizadaEm: bio };
+  const enc = ehEncarregado();
+  return { ...f, itensRecebidos: qtd(l), custoTotal: enc ? null : soma(l), ultimaRetirada: datas[datas.length - 1] ?? null,
+    biometriaCadastrada: !!bio, biometriaAtualizadaEm: bio, observacoes: enc ? null : f.observacoes,
+    cpf: enc || USUARIO.perfil === 'CONSULTA' || USUARIO.perfil === 'MANUTENCAO' || USUARIO.perfil === 'SOLICITANTE'
+      ? (f.cpf ? `***.***.${f.cpf.replace(/\D/g, '').slice(6, 9)}-${f.cpf.replace(/\D/g, '').slice(9)}` : f.cpf) : f.cpf };
 }
 
 // ------------------------------------------------------------------ filtros
@@ -223,6 +247,8 @@ const req = criarRotasRequisicao({
     return mov.id;
   },
   usuario: () => USUARIO,
+  setorDoUsuario: () => (ehEncarregado() ? USUARIO.setor ?? '(sem equipe)' : null),
+  setoresEncarregados: () => USUARIOS.filter((u) => u.setor).map((u) => u.setor!),
   supervisor: (email, senha) => USUARIOS.find((u) => u.perfil === 'ADMIN' && u.email === email.trim().toLowerCase() && u.senha === senha)?.nome ?? null,
   erro: (status, msg, campos) => new ErroHttp(status, msg, campos),
   hoje,
@@ -257,6 +283,19 @@ function alertas(epis: EpiM[]) {
 }
 
 const rotas: [string, RegExp, Handler][] = [
+  // ---- planilhas: no demo o modelo é gerado no navegador; a importação grava no banco e fica indisponível
+  ['get', /^\/planilhas\/(estoque|colaboradores|entradas)\/modelo$/, async (m) => {
+    const { MODELOS_PLANILHA } = await import('@/types/planilha');
+    const { gerarXlsx } = await import('@/utils/xlsx');
+    const mod = MODELOS_PLANILHA[m[1] as keyof typeof MODELOS_PLANILHA];
+    const cab = [...mod.obrigatorias.map((c) => `${c} *`), ...mod.opcionais];
+    return gerarXlsx([Object.fromEntries(cab.map((c) => [c, '']))], { aba: m[1] });
+  }],
+  ['post', /^\/planilhas\/(estoque|colaboradores|entradas)\/importar$/, () => {
+    throw regra('A importação de planilhas grava no banco de dados e não está disponível no modo demonstração.');
+  }],
+  ['get', /^\/planilhas\/encarregados$/, () => USUARIOS.filter((u) => u.perfil === 'ENCARREGADO')
+    .map((u) => ({ id: u.id, nome: u.nome, setor: u.setor ?? null }))],
   // ---- autenticação
   ['post', /^\/auth\/login$/, (_m, _p, b) => {
     const u = USUARIOS.find((x) => x.email === String(b?.email ?? '').trim().toLowerCase() && x.senha === b?.senha);
@@ -265,6 +304,11 @@ const rotas: [string, RegExp, Handler][] = [
     return { token: `demo-${u.id}`, expiraEmMinutos: 480, usuario: semSenha(u) };
   }],
   ['get', /^\/auth\/me$/, () => semSenha(USUARIO)],
+  ['put', /^\/auth\/senha$/, (_m, _p, b) => {
+    if (b?.senhaAtual !== USUARIO.senha) throw regra('Senha atual incorreta');
+    if (String(b?.novaSenha ?? '').length < 10) throw new ErroHttp(400, 'Dados inválidos', { novaSenha: 'a nova senha deve ter de 10 a 72 caracteres' });
+    USUARIO.senha = b.novaSenha;
+  }],
 
   // ---- EPIs
   ['get', /^\/epis$/, (_m, p) => {
@@ -286,7 +330,10 @@ const rotas: [string, RegExp, Handler][] = [
   // ---- Funcionários
   ['get', /^\/funcionarios$/, (_m, p) => {
     const b = p.get('busca')?.toLowerCase(); const c = p.get('cargo'); const a = p.get('ativo');
+    // = FuncionarioService: o encarregado só vê colaboradores ATIVOS da própria equipe
+    const equipe = ehEncarregado() ? USUARIO.setor ?? '(sem equipe)' : null;
     return db.funcionarios.filter((f) => (!a || String(f.ativo) === a) && (!c || f.cargo === c)
+      && (!equipe || (f.ativo && f.setor === equipe))
       && (!b || (f.nome + ' ' + f.matricula).toLowerCase().includes(b)))
       .sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR')).map(funcResp);
   }],
@@ -480,7 +527,7 @@ export default async function mockAdapter(config: InternalAxiosRequestConfig): P
     const match = metodo === m ? url.match(re) : null;
     if (!match) continue;
     try {
-      const data = h(match, params, body);
+      const data = await h(match, params, body);
       return resposta(metodo === 'post' ? 201 : data === undefined ? 204 : 200, data ?? null);
     } catch (e) {
       const err = e instanceof ErroHttp ? e : new ErroHttp(500, 'Erro inesperado no modo demonstração');

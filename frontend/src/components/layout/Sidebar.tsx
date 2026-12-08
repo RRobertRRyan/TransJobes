@@ -1,6 +1,14 @@
 import { NavLink } from 'react-router-dom';
-import { ArrowDownToLine, ArrowUpFromLine, BookOpenCheck, Gauge, HardHat, LayoutDashboard, ScanFace, Truck, Users, Wrench, X } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, BookOpenCheck, ClipboardList, Gauge, HardHat, LayoutDashboard, ScanFace, Truck, Users, Wrench, X } from 'lucide-react';
 import logo from '@/assets/logo-transjobes.jpg';
+import emblema from '@/assets/emblema.png';
+import { useAuth } from '@/context/AuthContext';
+
+/** O encarregado vê só a tela da equipe dele. */
+const ITENS_ENCARREGADO = [
+  { secao: 'Minha equipe' },
+  { to: '/solicitacoes', label: 'Solicitações de EPI', icon: ClipboardList },
+] as const;
 
 const ITENS = [
   { secao: 'Painel' },
@@ -10,6 +18,7 @@ const ITENS = [
   { to: '/entradas', label: 'Entradas', icon: ArrowDownToLine },
   { to: '/saidas', label: 'Saídas', icon: ArrowUpFromLine },
   { to: '/retirada', label: 'Retirada biométrica', icon: ScanFace },
+  { to: '/solicitacoes', label: 'Solicitações das equipes', icon: ClipboardList },
   { secao: 'Pessoas' },
   { to: '/funcionarios', label: 'Funcionários', icon: Users },
   { secao: 'Gestão de Frotas' },
@@ -20,18 +29,22 @@ const ITENS = [
 ] as const;
 
 export default function Sidebar({ gaveta, onFechar }: { gaveta: boolean; onFechar: () => void }) {
+  const { encarregado } = useAuth();
+  const itens: readonly ({ secao: string } | { to: string; label: string; icon: typeof X })[] = encarregado ? ITENS_ENCARREGADO : ITENS;
   return (
     <aside className="sidebar" id="menu-principal" aria-label="Menu principal">
       <div className="sidebar__topo">
         <div className="sidebar__logo">
-          <img src={logo} alt="Transjobes Rodovias e Ferrovias" />
+          <img className="sidebar__logo-completo" src={logo} alt="Transjobes Rodovias e Ferrovias" />
+          {/* menu recolhido: o emblema circular (o logo retangular cortado ficava ilegível) */}
+          <img className="sidebar__emblema" src={emblema} alt="Transjobes" width={40} height={40} />
         </div>
         {gaveta && (
           <button className="sidebar__fechar" onClick={onFechar} aria-label="Fechar menu"><X size={20} /></button>
         )}
       </div>
       <nav className="sidebar__nav">
-        {ITENS.map((item, i) =>
+        {itens.map((item, i) =>
           'secao' in item ? (
             <div key={i} className="sidebar__secao">{item.secao}</div>
           ) : (

@@ -30,13 +30,30 @@ public class RequisicaoMaterial {
      */
     public enum Status { SOLICITADA, AGUARDANDO_RETIRADA, RETIRADO, CANCELADA, REJEITADA }
 
+    /** ENTREGA: primeira entrega/necessidade nova · TROCA: substituição de EPI desgastado/danificado. */
+    public enum Tipo { ENTREGA, TROCA }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    /** NULL = solicitação de equipe feita por um encarregado (sem OS da frota). */
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "ordem_servico_id")
     private OrdemServico ordemServico;
+
+    /** Equipe/setor do pedido: escopo do encarregado e base da justificativa de saídas por equipe. */
+    @Column(length = 80)
+    private String setor;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private Tipo tipo = Tipo.ENTREGA;
+
+    /** Fotos do estado do EPI (evidência da troca). */
+    @OneToMany(mappedBy = "requisicao", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id")
+    private List<RequisicaoAnexo> anexos = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -124,6 +141,14 @@ public class RequisicaoMaterial {
         item.setRequisicao(this);
         itens.add(item);
     }
+
+    public void adicionarAnexo(RequisicaoAnexo a) {
+        a.setRequisicao(this);
+        anexos.add(a);
+    }
+
+    /** OS ausente (pedido de equipe) ou ainda aberta. */
+    public boolean isOsAbertaOuSemOs() { return ordemServico == null || ordemServico.isAberta(); }
 
     public boolean isPendente() { return status == Status.AGUARDANDO_RETIRADA; }
 
