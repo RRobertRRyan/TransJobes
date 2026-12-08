@@ -2,7 +2,7 @@
 # encontrar sozinho, sem precisar configurar "Root Directory". O frontend vai para a Vercel.
 
 # ---------- build: compila o jar com Maven + JDK 17
-FROM maven:3.9-eclipse-temurin-17 AS build
+FROM maven:3.10.0-eclipse-temurin-27 AS build
 WORKDIR /app
 COPY backend/pom.xml .
 RUN mvn -B -q dependency:go-offline
