@@ -1,6 +1,7 @@
 package br.com.transjobes.epi.security;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,6 +31,7 @@ import java.util.List;
  */
 @Configuration
 @RequiredArgsConstructor
+@Slf4j
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
@@ -71,11 +73,27 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration cfg = new CorsConfiguration();
-        cfg.setAllowedOrigins(Arrays.asList(allowedOrigins.split(",")));
+        List<String> origens = origensPermitidas(allowedOrigins);
+        log.info("CORS: origens permitidas = {}", origens);
+        cfg.setAllowedOriginPatterns(origens);
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         cfg.setAllowedHeaders(List.of("*"));
         UrlBasedCorsConfigurationSource src = new UrlBasedCorsConfigurationSource();
         src.registerCorsConfiguration("/**", cfg);
         return src;
+    }
+
+    /**
+     * Lê CORS_ORIGINS de forma tolerante: separa por vírgula, ponto e vírgula ou espaço, remove aspas
+     * e a barra final ("https://site.vercel.app/" vira "https://site.vercel.app"), ignora itens vazios.
+     * Aceita curinga de subdomínio, ex.: https://*.vercel.app (prévias da Vercel).
+     */
+    static List<String> origensPermitidas(String valor) {
+        if (valor == null) return List.of();
+        return Arrays.stream(valor.split("[,;\\s]+"))
+                .map(o -> o.trim().replaceAll("^[\"']+|[\"']+$", "").replaceAll("/+$", ""))
+                .filter(o -> !o.isEmpty())
+                .distinct()
+                .toList();
     }
 }
