@@ -1,0 +1,6 @@
+# só o backend entra na imagem
+*
+!backend
+backend/*
+!backend/pom.xml
+!backend/src

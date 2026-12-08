@@ -1,9 +1,12 @@
+# Backend (Spring Boot) para o Railway. Fica na raiz do repositório para o Railway
+# encontrar sozinho, sem precisar configurar "Root Directory". O frontend vai para a Vercel.
+
 # ---------- build: compila o jar com Maven + JDK 17
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /app
-COPY pom.xml .
+COPY backend/pom.xml .
 RUN mvn -B -q dependency:go-offline
-COPY src ./src
+COPY backend/src ./src
 RUN mvn -B -q package -DskipTests
 
 # ---------- runtime: só o JRE 17 e o jar

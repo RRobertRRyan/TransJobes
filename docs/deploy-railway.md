@@ -12,7 +12,7 @@ No projeto do Railway: **+ Create → Database → MySQL**. Espere ficar ativo (
 
 1. **+ Create → GitHub Repo →** `TransJobes` (autorize o Railway no GitHub se ele pedir).
 2. No serviço criado, **Settings**:
-   - **Root Directory:** `/backend` (o Railway acha o `Dockerfile` sozinho)
+   - **Root Directory:** deixe **vazio**. O `Dockerfile` fica na raiz do repositório e o Railway o encontra sozinho.
    - **Networking → Generate Domain** (porta `8080`, se perguntar). Anote o endereço, ex.: `https://transjobes-production.up.railway.app`
 3. Aba **Variables** do backend (**Raw Editor**). Cole e troque os valores marcados:
 
@@ -58,4 +58,5 @@ para quem chamar a API direto.
 | Login: "Não foi possível concluir a operação" | regra `/api` ausente em `vercel.json`, ou backend fora do ar |
 | Log: `Communications link failure` | variáveis `DB_*` erradas, ou o serviço do banco não se chama `MySQL` |
 | Log: `Illegal base64 character` / `WeakKeyException` | `JWT_SECRET` ou `BIOMETRIA_CHAVE` não estão em base64 |
+| Build: "Railpack não conseguiu preparar a compilação" | o Railway não achou o `Dockerfile`: **Root Directory** deve estar vazio |
 | 404 ao recarregar `/estoque` | `vercel.json` fora da pasta configurada como Root Directory |
