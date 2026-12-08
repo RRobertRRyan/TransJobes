@@ -10,7 +10,7 @@ COPY backend/src ./src
 RUN mvn -B -q package -DskipTests
 
 # ---------- runtime: só o JRE 17 e o jar
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN useradd --system --uid 1001 app && mkdir -p /data/anexos && chown -R app /data
 COPY --from=build /app/target/*.jar app.jar
