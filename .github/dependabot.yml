@@ -15,7 +15,10 @@ updates:
     commit-message:
       prefix: "deps(backend)"
     groups:
-      # correções e versões menores juntas num PR só; versões maiores (breaking) vêm separadas
+      # pacotes que precisam subir JUNTOS ficam no mesmo PR (o primeiro grupo que casar vence)
+      spring-boot:
+        patterns: ["org.springframework.boot:*", "org.springdoc:*"]
+      # demais correções e versões menores juntas; versões maiores das outras libs vêm separadas
       menores:
         update-types: [minor, patch]
 
@@ -31,6 +34,12 @@ updates:
     commit-message:
       prefix: "deps(frontend)"
     groups:
+      # @vitejs/plugin-react 6 exige vite 8: atualizar só um deles quebra o "npm install" (ERESOLVE)
+      vite:
+        patterns: ["vite", "@vitejs/*"]
+      # react e react-dom precisam ter a MESMA versão (e os tipos acompanham)
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
       menores:
         update-types: [minor, patch]
 
@@ -44,13 +53,6 @@ updates:
     commit-message:
       prefix: "deps(ci)"
 
-  # imagens base do Dockerfile (Maven/JDK e JRE 17): correções de segurança do sistema operacional
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: weekly
-      day: monday
-      timezone: America/Sao_Paulo
-    labels: [dependencias, docker]
-    commit-message:
-      prefix: "deps(docker)"
+# Imagens Docker NÃO entram aqui: as tags do Dockerfile são "flutuantes" (17-jre, 3.9-eclipse-temurin-17)
+# e já recebem as correções de segurança a cada build no Railway. O Dependabot sugeria trocar o JDK
+# (25/27), o que tem de acompanhar o java.version do pom.xml numa migração planejada.
