@@ -1,0 +1,18 @@
+# ---------- build: compila o jar com Maven + JDK 17
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /app
+COPY pom.xml .
+RUN mvn -B -q dependency:go-offline
+COPY src ./src
+RUN mvn -B -q package -DskipTests
+
+# ---------- runtime: só o JRE 17 e o jar
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+RUN useradd --system --uid 1001 app
+COPY --from=build /app/target/*.jar app.jar
+USER app
+# usa até 75% da memória do contêiner; o Railway informa a porta em $PORT
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -Duser.timezone=America/Sao_Paulo"
+EXPOSE 8080
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

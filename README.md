@@ -123,6 +123,10 @@ As mesmas etapas estão em **Terminal → Run Task…**, nas tarefas que começa
 | `npm run dev:api` | Frontend usando a API real em `localhost:8080` |
 | `npm run build` | Gera a versão de produção em `frontend/dist` |
 
+### Publicar na internet
+
+Backend + MySQL no Railway e frontend na Vercel: passo a passo em [docs/deploy-railway.md](docs/deploy-railway.md).
+
 ### Problemas comuns
 
 | Erro | Solução |
