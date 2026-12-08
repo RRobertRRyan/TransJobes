@@ -3,6 +3,7 @@ package br.com.transjobes.epi.security;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -21,12 +22,12 @@ public final class Visibilidade {
     public static boolean podeVerValores() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null) return true;
-        return auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).anyMatch(VEEM_VALORES::contains);
+        return auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).filter(Objects::nonNull).anyMatch(VEEM_VALORES::contains);
     }
 
     public static boolean ehEncarregado() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        return auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ENCARREGADO"));
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> "ROLE_ENCARREGADO".equals(a.getAuthority()));
     }
 
     /** null quando o perfil não pode ver valores. */

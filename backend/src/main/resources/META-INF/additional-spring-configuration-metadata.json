@@ -1,0 +1,121 @@
+{
+  "properties": [
+    {
+      "name": "app.jwt.secret",
+      "type": "java.lang.String",
+      "description": "Chave de assinatura dos tokens JWT (Base64, >= 32 bytes). Produção: variável JWT_SECRET."
+    },
+    {
+      "name": "app.jwt.expiration-minutes",
+      "type": "java.lang.Integer",
+      "description": "Validade do token de login, em minutos.",
+      "defaultValue": 480
+    },
+    {
+      "name": "app.cors.allowed-origins",
+      "type": "java.lang.String",
+      "description": "Origens do frontend aceitas pelo CORS, separadas por vírgula (CORS_ORIGINS)."
+    },
+    {
+      "name": "app.biometria.chave",
+      "type": "java.lang.String",
+      "description": "Chave AES-256 (Base64 de 32 bytes) que cifra os descritores faciais (BIOMETRIA_CHAVE)."
+    },
+    {
+      "name": "app.biometria.distancia-maxima",
+      "type": "java.lang.Double",
+      "description": "Distância euclidiana máxima para considerar o mesmo rosto.",
+      "defaultValue": 0.5
+    },
+    {
+      "name": "app.biometria.score-deteccao-minimo",
+      "type": "java.lang.Double",
+      "description": "Confiança mínima de detecção do rosto.",
+      "defaultValue": 0.6
+    },
+    {
+      "name": "app.biometria.tentativas-maximas",
+      "type": "java.lang.Integer",
+      "description": "Falhas faciais por requisição antes de exigir contingência.",
+      "defaultValue": 5
+    },
+    {
+      "name": "app.biometria.janela-tentativas-minutos",
+      "type": "java.lang.Integer",
+      "description": "Janela de contagem das tentativas faciais, em minutos.",
+      "defaultValue": 15
+    },
+    {
+      "name": "app.login.max-tentativas",
+      "type": "java.lang.Integer",
+      "description": "Falhas de login seguidas antes do bloqueio temporário.",
+      "defaultValue": 5
+    },
+    {
+      "name": "app.login.bloqueio-minutos",
+      "type": "java.lang.Integer",
+      "description": "Duração do bloqueio após exceder as tentativas de login.",
+      "defaultValue": 15
+    },
+    {
+      "name": "app.anexos.diretorio",
+      "type": "java.lang.String",
+      "description": "Diretório PRIVADO das fotos das solicitações (ANEXOS_DIR).",
+      "defaultValue": "./dados/anexos"
+    },
+    {
+      "name": "app.anexos.tamanho-max-mb",
+      "type": "java.lang.Integer",
+      "description": "Tamanho máximo de cada foto, em MB.",
+      "defaultValue": 5
+    },
+    {
+      "name": "app.anexos.max-por-requisicao",
+      "type": "java.lang.Integer",
+      "description": "Máximo de fotos por solicitação.",
+      "defaultValue": 5
+    },
+    {
+      "name": "app.planilhas.tamanho-max-mb",
+      "type": "java.lang.Integer",
+      "description": "Tamanho máximo do arquivo de importação (.xlsx/.csv), em MB.",
+      "defaultValue": 5
+    },
+    {
+      "name": "app.planilhas.max-linhas",
+      "type": "java.lang.Integer",
+      "description": "Máximo de linhas de dados por importação.",
+      "defaultValue": 5000
+    },
+    {
+      "name": "app.encarregados.thiago-senha",
+      "type": "java.lang.String",
+      "description": "Senha do primeiro acesso do encarregado Thiago Castro (ENCARREGADO_THIAGO_SENHA)."
+    },
+    {
+      "name": "app.encarregados.francineuto-senha",
+      "type": "java.lang.String",
+      "description": "Senha do primeiro acesso do encarregado Francineuto (ENCARREGADO_FRANCINEUTO_SENHA)."
+    },
+    {
+      "name": "app.encarregados.inocencia-senha",
+      "type": "java.lang.String",
+      "description": "Senha do primeiro acesso do encarregado da Equipe Inocência (ENCARREGADO_INOCENCIA_SENHA)."
+    },
+    {
+      "name": "app.admin.nome",
+      "type": "java.lang.String",
+      "description": "Nome do administrador criado na primeira inicialização."
+    },
+    {
+      "name": "app.admin.email",
+      "type": "java.lang.String",
+      "description": "E-mail do administrador criado na primeira inicialização."
+    },
+    {
+      "name": "app.admin.senha",
+      "type": "java.lang.String",
+      "description": "Senha do administrador na primeira inicialização (ADMIN_PASSWORD)."
+    }
+  ]
+}

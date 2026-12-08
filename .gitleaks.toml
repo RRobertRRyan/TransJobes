@@ -1,0 +1,23 @@
+# Configuração do gitleaks (job "seguranca" do CI). Usa todas as regras padrão e só libera
+# valores PÚBLICOS de desenvolvimento, documentados e bloqueados em produção pelo
+# ValidadorConfiguracaoSegura (o backend não sobe em produção se algum deles for usado).
+title = "transjobes-erp"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Chaves e senhas de DESENVOLVIMENTO (públicas de propósito, recusadas em produção)"
+regexes = [
+  '''dHJhbnNqb2Jlcy1lcGktY2hhdmUtc2VjcmV0YS1kZS1kZXNlbnZvbHZpbWVudG8tMjAyNg==''',
+  '''dHJhbnNqb2Jlcy1iaW9tZXRyaWEtY2hhdmUtZGV2LTI=''',
+  '''transjobes123''',
+  '''admin123''',
+  '''encarregado123''',
+  '''almox123''',
+]
+paths = [
+  # modelos do face-api e arquivos de teste com dados fictícios
+  '''frontend/public/models/''',
+  '''backend/src/test/''',
+]

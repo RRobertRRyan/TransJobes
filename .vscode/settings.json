@@ -1,9 +1,62 @@
 {
+  // ---------------- Java / Spring Boot
   "java.configuration.updateBuildConfiguration": "automatic",
   "java.import.maven.enabled": true,
+  // desligada: com as anotações @NonNull do Spring ela gera dezenas de falsos avisos em lambdas e repositórios
+  "java.compile.nullAnalysis.mode": "disabled",
+
+  // ---------------- TypeScript / React: usa o TypeScript do projeto (mesma versão do build)
   "typescript.tsdk": "frontend/node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+
+  // ---------------- Formatação consistente (combina com .editorconfig e .gitattributes)
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  "files.encoding": "utf8",
+  "editor.formatOnSave": false,
+  "[markdown]": { "files.trimTrailingWhitespace": false },
+
+  // ---------------- Arquivos gerados: fora do explorador, da busca e do monitoramento
   "files.exclude": {
     "**/node_modules": true,
-    "**/target": true
-  }
+    "**/target": true,
+    "frontend/dist": true,
+    "**/*.tsbuildinfo": true,
+    ".github/modernize": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/target": true,
+    "frontend/dist": true,
+    "frontend/public/models": true,
+    "frontend/package-lock.json": true,
+    // fotos das solicitações e dumps locais: dados pessoais, não precisam aparecer em buscas
+    "**/dados": true,
+    "**/*.dump": true
+  },
+  "files.watcherExclude": {
+    "**/node_modules/**": true,
+    "**/target/**": true,
+    "frontend/dist/**": true,
+    "**/dados/**": true
+  },
+  // artefatos de build abrem como somente leitura (edite o código-fonte, não o gerado)
+  "files.readonlyInclude": {
+    "**/target/**": true,
+    "frontend/dist/**": true,
+    "**/node_modules/**": true
+  },
+
+  // .env aparece no explorador (você precisa editá-lo), mas com destaque de "arquivo de segredos"
+  "files.associations": {
+    ".env": "dotenv",
+    ".env.*": "dotenv"
+  },
+
+  // ---------------- Git: nada de push forçado nem commit automático de tudo
+  "git.allowForcePush": false,
+  "git.enableSmartCommit": false,
+  "git.confirmSync": true,
+  "git.autofetch": true
 }

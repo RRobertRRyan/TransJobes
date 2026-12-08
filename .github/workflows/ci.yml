@@ -1,0 +1,109 @@
+# CI do ERP Transjobes: compila e testa backend e frontend e procura segredos/arquivos proibidos
+# em todo push e pull request para a main. Um job vermelho = não faça merge/deploy.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# menor privilégio: o GITHUB_TOKEN só lê o código (nenhum job publica nada)
+permissions:
+  contents: read
+
+# um push novo cancela a execução anterior da mesma branch
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Java 17 · Maven)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Compilar e rodar os testes
+        run: mvn -B -ntp verify
+
+  frontend:
+    name: Frontend (TypeScript · Vite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Instalar dependências (exatamente as do package-lock)
+        run: npm ci
+      - name: Verificar tipos e gerar o build
+        run: npm run build
+      - name: Vulnerabilidades conhecidas nas dependências de produção (alta/crítica)
+        run: npm audit --omit=dev --audit-level=high
+
+  seguranca:
+    name: Segredos e arquivos proibidos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # histórico completo: o gitleaks varre todos os commits
+          persist-credentials: false
+
+      - name: Arquivos que nunca devem ser versionados
+        run: |
+          proibidos=$(git ls-files | grep -E \
+            '(^|/)\.env($|\.)|\.(pem|key|p12|pfx|jks|keystore|ppk|dump|bak|sqlite|xlsx|xls|csv)$|(^|/)id_(rsa|ed25519)|credentials.*\.json$|service-account.*\.json$|(^|/)\.npmrc$|application-(local|prod)\.(yml|properties)$|\.sql(\.gz|\.zip)?$' \
+            | grep -vE '^backend/src/main/resources/db/migration/V[0-9]+__[A-Za-z0-9_]+\.sql$|(^|/)\.env\.example$|^frontend/\.env\.demo$' || true)
+          if [ -n "$proibidos" ]; then
+            echo "::error::Arquivos sensíveis versionados (remova do Git e, se tinham segredo, troque o segredo):"
+            echo "$proibidos"
+            exit 1
+          fi
+          echo "Nenhum arquivo proibido versionado."
+
+      - name: Segredos com valor fixo nas configurações e no Docker
+        run: |
+          # em application.yml (produção) toda credencial deve vir de variável de ambiente: ${VAR}
+          if grep -nE '^[[:space:]]*(secret|chave|password|senha|[a-z-]+-senha):[[:space:]]*[^$#[:space:]]' backend/src/main/resources/application.yml; then
+            echo "::error::application.yml tem credencial com valor fixo; use \${VARIAVEL}."
+            exit 1
+          fi
+          # Dockerfile/compose: nada de ENV/ARG com senha/segredo literal
+          if grep -nEi '^[[:space:]]*(ENV|ARG)[[:space:]]+[A-Z_]*(SECRET|PASSWORD|SENHA|CHAVE|TOKEN)[A-Z_]*[= ][^[:space:]]' Dockerfile; then
+            echo "::error::Dockerfile define segredo com valor fixo."
+            exit 1
+          fi
+          if grep -nEi '^[[:space:]]*[A-Z_]*(PASSWORD|SECRET|SENHA)[A-Z_]*:[[:space:]]*[^$[:space:]]' docker-compose.yml; then
+            echo "::error::docker-compose.yml tem senha fixa; use \${VAR} do .env."
+            exit 1
+          fi
+          echo "Configurações sem segredos fixos."
+
+      - name: Gitleaks (varredura de segredos no histórico)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml

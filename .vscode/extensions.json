@@ -1,10 +1,28 @@
 {
-  // O VS Code sugere instalar estas extensões ao abrir a pasta do projeto
+  // O VS Code sugere instalar estas extensões ao abrir a pasta do projeto.
+  // Só publicadores oficiais/verificados e mantidos (Microsoft, Red Hat, Broadcom/VMware, GitHub, SonarSource, Docker).
   "recommendations": [
+    // Java 17 + Maven + depuração + testes (Microsoft / Red Hat)
     "vscjava.vscode-java-pack",
+    // Spring Boot: application.yml com autocomplete, dashboard e navegação (Broadcom/VMware)
     "vmware.vscode-boot-dev-pack",
-    "ms-azuretools.vscode-docker",
+    // TypeScript/React: lint e formatação
     "dbaeumer.vscode-eslint",
-    "esbenp.prettier-vscode"
+    "esbenp.prettier-vscode",
+    // Docker / Dockerfile / docker-compose (oficial Docker; a da Microsoft passou a usá-la)
+    "docker.docker",
+    "ms-azuretools.vscode-containers",
+    // YAML (workflows, application.yml, dependabot) com validação de esquema (Red Hat)
+    "redhat.vscode-yaml",
+    // GitHub Actions: valida o ci.yml e mostra as execuções (oficial GitHub)
+    "github.vscode-github-actions",
+    // .editorconfig respeitado pelo editor
+    "editorconfig.editorconfig",
+    // análise de segurança e bugs enquanto digita (Java, TypeScript; detecta segredos no código)
+    "sonarsource.sonarlint-vscode"
+  ],
+  "unwantedRecommendations": [
+    // o projeto usa CSS próprio (sem Tailwind): a extensão só geraria avisos
+    "bradlc.vscode-tailwindcss"
   ]
 }

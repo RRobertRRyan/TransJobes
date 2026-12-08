@@ -26,9 +26,9 @@ spring:
     open-in-view: false
     show-sql: false               # não registra SQL (com valores) no log
     properties:
-      hibernate:
-        format_sql: true
-        jdbc.time_zone: America/Sao_Paulo
+      # chaves repassadas ao Hibernate como estão: colchetes preservam "_" e "." (binding de Map do Spring)
+      "[hibernate.format_sql]": true
+      "[hibernate.jdbc.time_zone]": America/Sao_Paulo
   flyway:
     enabled: true
     locations: classpath:db/migration

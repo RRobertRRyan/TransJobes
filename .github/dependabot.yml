@@ -1,0 +1,56 @@
+# Dependabot: abre pull requests semanais com atualizações de dependências e, a qualquer
+# momento, PRs de SEGURANÇA quando sai um alerta (ative "Dependabot security updates" no GitHub).
+# Cada PR passa pelo CI (build + testes) antes do merge.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /backend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    labels: [dependencias, backend]
+    commit-message:
+      prefix: "deps(backend)"
+    groups:
+      # correções e versões menores juntas num PR só; versões maiores (breaking) vêm separadas
+      menores:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    labels: [dependencias, frontend]
+    commit-message:
+      prefix: "deps(frontend)"
+    groups:
+      menores:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Sao_Paulo
+    labels: [dependencias, ci]
+    commit-message:
+      prefix: "deps(ci)"
+
+  # imagens base do Dockerfile (Maven/JDK e JRE 17): correções de segurança do sistema operacional
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: America/Sao_Paulo
+    labels: [dependencias, docker]
+    commit-message:
+      prefix: "deps(docker)"

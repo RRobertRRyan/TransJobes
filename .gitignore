@@ -4,6 +4,7 @@ backend/target/
 *.jar
 *.war
 *.log
+logs/
 hs_err_pid*
 replay_pid*
 .mvn/wrapper/maven-wrapper.jar
@@ -27,12 +28,43 @@ pnpm-debug.log*
 # pesos do face-api (copiados no npm install)
 frontend/public/models/
 
-# ================= Variáveis de ambiente
+# ================= Variáveis de ambiente (segredos reais ficam SÓ no Railway/Vercel ou no .env local)
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
+!**/.env.example
 # configuração do modo demonstração (sem segredos)
 !frontend/.env.demo
+
+# ================= Chaves, certificados e credenciais
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+*.crt
+*.cer
+id_rsa*
+id_ed25519*
+*.ppk
+credentials.json
+credentials*.json
+service-account*.json
+*-credentials.*
+secrets.*
+.npmrc
+.netrc
+# configurações locais do Claude Code / ferramentas (podem ter tokens)
+.claude/settings.local.json
+
+# ================= Planilhas e relatórios exportados (custos, CPF): não versionar
+*.xlsx
+*.xls
+*.csv
 
 # ================= IDE / editores
 .idea/
@@ -57,8 +89,12 @@ dados/
 backend/dados/
 
 # ================= Dumps e backups de banco (podem conter dados pessoais — LGPD)
-# (as migrations em backend/src/main/resources/db/migration/*.sql continuam versionadas)
+# Todo .sql é ignorado, EXCETO as migrations do Flyway (que precisam ser versionadas).
+*.sql
+!backend/src/main/resources/db/migration/*.sql
 *.dump
+*.sqlite
+*.db
 *.sql.gz
 *.sql.zip
 *.bak

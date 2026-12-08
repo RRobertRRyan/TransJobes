@@ -61,7 +61,8 @@ public class ArmazenamentoAnexos {
         if (f.getSize() > tamanhoMaximo)
             throw new RegraNegocioException("Foto \"" + nomeSeguro(f.getOriginalFilename()) + "\" passa de "
                     + (tamanhoMaximo / 1024 / 1024) + " MB");
-        String declarado = f.getContentType() == null ? "application/octet-stream" : f.getContentType().toLowerCase();
+        String tipoInformado = f.getContentType();
+        String declarado = tipoInformado == null ? "application/octet-stream" : tipoInformado.toLowerCase(java.util.Locale.ROOT);
         if (!DECLARADOS_ACEITOS.contains(declarado))
             throw new RegraNegocioException("Formato não aceito: envie JPG, PNG ou WEBP");
 

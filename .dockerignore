@@ -1,6 +1,21 @@
-# só o backend entra na imagem
+# Lista de PERMISSÃO: só o necessário para compilar o backend entra no contexto do Docker.
+# Assim .env, .git, dumps, node_modules, fotos (dados/) e configurações locais nunca vão para a imagem.
 *
 !backend
 backend/*
 !backend/pom.xml
 !backend/src
+
+# mesmo dentro de backend/src, nada de configuração local ou segredo
+backend/src/main/resources/application-local*
+backend/src/main/resources/application-prod*
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
+**/*.sql.gz
+**/*.dump
+# os testes não fazem parte da imagem de produção
+backend/src/test
