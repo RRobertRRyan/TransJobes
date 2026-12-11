@@ -8,6 +8,7 @@ import type {
   CapturaFacial, LogBiometria, NovaRequisicao, NovaSolicitacaoEquipe, Requisicao, ResultadoRetirada, StatusBiometria, StatusRequisicao,
 } from '@/types/requisicao';
 import type { EncarregadoResumo, ModuloImportacao, ResultadoImportacao } from '@/types/planilha';
+import type { CatalogoEpi, ResultadoImportacaoBook, ResumoBook } from '@/types/catalogo';
 
 export const authApi = {
   login: (email: string, senha: string) =>
@@ -28,6 +29,20 @@ function crud<T, F>(base: string) {
 
 export type EpiFiltro = { busca?: string; categoria?: string; status?: StatusEstoque | '' };
 export const epiApi = crud<Epi, EpiForm>('/epis');
+
+/** Book de EPIs da Rumo (dados no banco, consultados com login). */
+export const catalogoEpiApi = {
+  buscar: (busca: string, signal?: AbortSignal) =>
+    http.get<CatalogoEpi[]>('/catalogo-epis', { params: { busca }, signal }).then((r) => r.data),
+  resumo: () => http.get<ResumoBook>('/catalogo-epis/resumo').then((r) => r.data),
+  importar: (arquivo: File) => {
+    const fd = new FormData();
+    fd.append('arquivo', arquivo);
+    return http.post<ResultadoImportacaoBook>('/catalogo-epis/importar', fd).then((r) => r.data);
+  },
+  definirCodigoBarras: (id: number, codigoBarras: string) =>
+    http.put<CatalogoEpi>(`/catalogo-epis/${id}/codigo-barras`, { codigoBarras }).then((r) => r.data),
+};
 
 export const funcionarioApi = {
   ...crud<Funcionario, FuncionarioForm>('/funcionarios'),

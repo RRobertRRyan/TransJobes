@@ -46,6 +46,10 @@ export interface Epi {
   status: StatusEstoque;
   caVencido: boolean;
   observacoes: string | null;
+  /** Código de barras do produto (leitor ou digitado). */
+  codigoBarras: string | null;
+  /** Item do Book Rumo de onde vieram CA e validade. */
+  catalogoId: number | null;
 }
 export type EpiForm = Omit<Epi, 'id' | 'saldoAtual' | 'saldoReservado' | 'saldoDisponivel' | 'valorEmEstoque' | 'status' | 'caVencido'>;
 

@@ -119,7 +119,7 @@ public final class LeitorPlanilha {
         }
     }
 
-    private static List<List<Object>> linhasDaAba(Sheet s, int limite) {
+    static List<List<Object>> linhasDaAba(Sheet s, int limite) {
         List<List<Object>> out = new ArrayList<>();
         for (Row r : s) {
             List<Object> l = new ArrayList<>();

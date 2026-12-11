@@ -30,7 +30,7 @@ class ExportacaoPlanilhaServiceTest {
     void estoqueFormatadoENeutralizaFormulas() throws Exception {
         when(epiService.listar(null, "Calçado", null)).thenReturn(List.of(new EpiDTO.Response(1L, "B-1",
                 "=HYPERLINK(\"http://malicioso\",\"clique\")", "Calçado", "123", LocalDate.of(2027, 1, 31), 2, 10,
-                new BigDecimal("59.90"), 4, 1, 3, new BigDecimal("239.60"), StatusEstoque.OK, false, "@obs")));
+                new BigDecimal("59.90"), 4, 1, 3, new BigDecimal("239.60"), StatusEstoque.OK, false, "@obs", null, null)));
 
         try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(service.estoque(null, "Calçado", null)))) {
             Sheet s = wb.getSheetAt(0);

@@ -10,6 +10,7 @@ import { AxiosError, AxiosHeaders, type AxiosResponse, type InternalAxiosRequest
 import dadosIniciais from './dados.json';
 import { criarRotasFrota, equipamentoDe, ordemPorId } from './mockFrota';
 import { criarRotasRequisicao } from './mockRequisicao';
+import { codigoBarrasDoEpi, criarRotasCatalogo } from './mockCatalogo';
 import type { ItemRanking, SerieMensal, StatusEstoque, TipoMovimentacao } from '@/types';
 import { EQUIPES } from '@/types';
 
@@ -20,6 +21,7 @@ interface EpiM {
   /** Unidades reservadas para requisições de OS aguardando retirada. */
   saldoReservado: number;
   observacoes: string | null; ativo: boolean;
+  codigoBarras?: string | null; catalogoId?: number | null;
 }
 interface FuncM {
   id: number; matricula: string; nome: string; cpf: string | null; cargo: string; setor: string | null;
@@ -108,7 +110,8 @@ const valorEstoque = (l: EpiM[]) => l.reduce((s, e) => s + Math.max(0, e.saldoAt
 
 const epiResp = (e: EpiM) => {
   const r = {
-    ...e, valorEmEstoque: Math.max(0, e.saldoAtual) * e.valorUnitario as number | null, status: status(e),
+    ...e, codigoBarras: e.codigoBarras ?? null, catalogoId: e.catalogoId ?? null,
+    valorEmEstoque: Math.max(0, e.saldoAtual) * e.valorUnitario as number | null, status: status(e),
     saldoDisponivel: Math.max(0, e.saldoAtual - e.saldoReservado),
     caVencido: !!e.validadeCa && e.validadeCa < hoje(),
   };
@@ -314,7 +317,7 @@ const rotas: [string, RegExp, Handler][] = [
   ['get', /^\/epis$/, (_m, p) => {
     const b = p.get('busca')?.toLowerCase(); const c = p.get('categoria'); const s = p.get('status');
     return db.epis.filter((e) => e.ativo && (!c || e.categoria === c) && (!s || status(e) === s)
-      && (!b || [e.descricao, e.codigo, e.ca].join(' ').toLowerCase().includes(b)))
+      && (!b || [e.descricao, e.codigo, e.ca].join(' ').toLowerCase().includes(b) || e.codigoBarras === p.get('busca')?.trim()))
       .sort((a, x) => a.descricao.localeCompare(x.descricao, 'pt-BR')).map(epiResp);
   }],
   ['get', /^\/epis\/(\d+)$/, (m) => { const e = epi(+m[1]); if (!e?.ativo) throw naoEncontrado('EPI', m[1]); return epiResp(e); }],
@@ -324,8 +327,9 @@ const rotas: [string, RegExp, Handler][] = [
     const e = epi(+m[1]); if (!e?.ativo) throw naoEncontrado('EPI', m[1]);
     if (e.saldoReservado > 0)
       throw regra(`O EPI "${e.descricao}" tem ${e.saldoReservado} unidade(s) reservada(s) para ordens de serviço. Cancele as requisições antes de excluir.`);
-    e.ativo = false;
+    e.ativo = false; e.codigoBarras = null;
   }],
+  ...criarRotasCatalogo({ regra, naoEncontrado, hoje, epis: () => db.epis }),
 
   // ---- Funcionários
   ['get', /^\/funcionarios$/, (_m, p) => {
@@ -468,7 +472,9 @@ function salvarEpi(b: any, id?: number) {
     throw regra(`Já existe um EPI com o código ${b.codigo}`);
   if (db.epis.some((e) => e.id !== id && e.descricao.toLowerCase() === String(b.descricao).trim().toLowerCase()))
     throw regra(`Já existe um EPI com a descrição ${b.descricao}`);
+  const ligacao = codigoBarrasDoEpi(b, atual, id ?? 0, db.epis);
   const dados = {
+    ...ligacao,
     codigo: String(b.codigo).trim(), descricao: String(b.descricao).trim(), categoria: b.categoria, ca: vazio(b.ca),
     validadeCa: vazio(b.validadeCa), estoqueMinimo: Number(b.estoqueMinimo), estoqueMaximo: Number(b.estoqueMaximo),
     valorUnitario: Number(b.valorUnitario), observacoes: vazio(b.observacoes),

@@ -805,3 +805,45 @@ ul.alertas { container-type: inline-size; }
 
 /* gráficos: sem o retângulo de foco ao clicar com o mouse (o foco pelo teclado continua visível) */
 .recharts-wrapper :focus:not(:focus-visible), .recharts-surface:focus:not(:focus-visible) { outline: none; }
+
+/* ---------------------------------------------------------------- Book Rumo: busca, vínculo e situação do CA */
+.busca-catalogo { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.busca-catalogo__campo { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--surface);
+  border-radius: 8px; padding: 0 10px; color: var(--muted); }
+.busca-catalogo__campo:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.campo .busca-catalogo__campo input { border: 0; box-shadow: none; padding: 9px 0; flex: 1; min-width: 0; background: transparent; }
+.busca-catalogo__lista { position: absolute; top: 100%; left: 0; right: 0; z-index: 30; margin: 4px 0 0; padding: 4px; list-style: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); max-height: 320px; overflow-y: auto; }
+.busca-catalogo__lista li { padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.busca-catalogo__lista li.ativo { background: var(--surface-2); }
+.busca-catalogo__lista li.busca-catalogo__vazio { cursor: default; color: var(--muted); }
+.busca-catalogo__linha { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--muted); font-size: 12px; align-items: center; }
+.busca-catalogo__linha span { display: inline-flex; align-items: center; gap: 3px; }
+.busca-catalogo__estoque { color: var(--brand); font-size: 11.5px; }
+.busca-catalogo__erro, .erro-texto { color: var(--danger); font-size: 12px; }
+.busca-catalogo__aviso, .aviso-texto { color: var(--warn-texto); font-size: 12px; }
+.selo-ca { border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 650; }
+.selo-ca--valido { background: var(--brand-soft); color: var(--brand); }
+.selo-ca--vencendo { background: var(--warn-soft); color: var(--warn-texto); }
+.selo-ca--vencido { background: var(--danger-soft); color: var(--danger); }
+.selo-ca--sem-data { background: var(--surface-2); color: var(--muted); }
+.vinculo-book { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; padding: 6px 10px;
+  border-radius: 8px; background: var(--brand-soft); color: var(--text); }
+.vinculo-book svg { color: var(--brand); flex: none; }
+.vinculo-book .btn--link { margin-left: auto; padding: 0; font-size: 12px; }
+.campo input.invalido { border-color: var(--danger); }
+
+/* ---------------------------------------------------------------- Importar Book de EPIs (Rumo) */
+.importacao__arquivo--grande { padding: 28px 20px; justify-content: center; text-align: center; flex-direction: column; gap: 8px; }
+.importacao__arquivo--grande > span { flex: none; }
+.importacao__arquivo--grande .btn--icone { position: absolute; top: 8px; right: 8px; }
+.importacao__arquivo--grande { position: relative; }
+.importacao__arquivo.ocupado { opacity: .7; cursor: progress; }
+.importacao__resultado--book { border-top: 0; padding-top: 0; }
+.resumo-book { display: grid; gap: 6px; font-size: 13px; }
+.resumo-book__rotulo { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; color: var(--muted); }
+.resumo-book__selos { display: flex; flex-wrap: wrap; gap: 6px; }
+.resumo-book__selos .selo-ca { font-size: 12px; padding: 3px 10px; }
+.resumo-book__avisos { display: inline-flex; align-items: center; gap: 6px; padding: 0; color: var(--warn-texto); }
+.resumo-book__origem { color: var(--muted); font-size: 11.5px; }
+.resumo-book__avisos svg.girado { transform: rotate(180deg); }

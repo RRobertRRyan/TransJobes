@@ -28,12 +28,17 @@ public interface EpiRepository extends JpaRepository<Epi, Long> {
 
     boolean existsByDescricaoIgnoreCaseAndIdNot(String descricao, Long id);
 
+    Optional<Epi> findFirstByCodigoBarrasAndIdNot(String codigoBarras, Long id);
+
+    List<Epi> findByCatalogoIdInAndAtivoTrue(java.util.Collection<Long> catalogoIds);
+
     @Query("""
            select e from Epi e
             where e.ativo = true
               and (:busca is null or lower(e.descricao) like lower(concat('%', :busca, '%'))
                    or lower(e.codigo) like lower(concat('%', :busca, '%'))
-                   or lower(e.ca) like lower(concat('%', :busca, '%')))
+                   or lower(e.ca) like lower(concat('%', :busca, '%'))
+                   or e.codigoBarras = :busca)
               and (:categoria is null or e.categoria = :categoria)
             order by e.descricao
            """)

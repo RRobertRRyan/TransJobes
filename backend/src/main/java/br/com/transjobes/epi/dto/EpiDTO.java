@@ -21,12 +21,24 @@ public final class EpiDTO {
             @NotNull @PositiveOrZero Integer estoqueMinimo,
             @NotNull @PositiveOrZero Integer estoqueMaximo,
             @NotNull @PositiveOrZero BigDecimal valorUnitario,
-            @Size(max = 255) String observacoes) {}
+            @Size(max = 255) String observacoes,
+            /** null = mantém o atual (ex.: importação de planilha); "" = remove. */
+            @Size(max = 64) String codigoBarras,
+            /** Item do Book Rumo. null = mantém o vínculo atual; 0 = remove o vínculo. */
+            Long catalogoId) {
+
+        /** Cadastro sem código de barras nem vínculo com o book (mantém os atuais numa atualização). */
+        public Request(String codigo, String descricao, String categoria, String ca, LocalDate validadeCa,
+                       Integer estoqueMinimo, Integer estoqueMaximo, BigDecimal valorUnitario, String observacoes) {
+            this(codigo, descricao, categoria, ca, validadeCa, estoqueMinimo, estoqueMaximo, valorUnitario, observacoes, null, null);
+        }
+    }
 
     public record Response(
             Long id, String codigo, String descricao, String categoria, String ca, LocalDate validadeCa,
             Integer estoqueMinimo, Integer estoqueMaximo, BigDecimal valorUnitario, Integer saldoAtual,
-            Integer saldoReservado, Integer saldoDisponivel, BigDecimal valorEmEstoque, StatusEstoque status, boolean caVencido, String observacoes) {
+            Integer saldoReservado, Integer saldoDisponivel, BigDecimal valorEmEstoque, StatusEstoque status, boolean caVencido, String observacoes,
+            String codigoBarras, Long catalogoId) {
 
         public static Response of(Epi e) {
             boolean vencido = e.getValidadeCa() != null && e.getValidadeCa().isBefore(LocalDate.now());
@@ -37,7 +49,8 @@ public final class EpiDTO {
                     e.getValidadeCa(), e.getEstoqueMinimo(), e.getEstoqueMaximo(), valores ? e.getValorUnitario() : null,
                     e.getSaldoAtual(), e.getSaldoReservado(), e.getSaldoDisponivel(),
                     valores ? e.getValorUnitario().multiply(BigDecimal.valueOf(Math.max(0, e.getSaldoAtual()))) : null,
-                    e.getStatus(), vencido, valores ? e.getObservacoes() : null);
+                    e.getStatus(), vencido, valores ? e.getObservacoes() : null,
+                    e.getCodigoBarras(), e.getCatalogoId());
         }
     }
 }

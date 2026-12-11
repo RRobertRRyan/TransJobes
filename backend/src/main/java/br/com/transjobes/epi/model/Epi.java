@@ -35,6 +35,14 @@ public class Epi {
     @Column(name = "validade_ca")
     private LocalDate validadeCa;
 
+    /** Código de barras do produto (leitor ou digitado); único entre os EPIs. */
+    @Column(name = "codigo_barras", unique = true, length = 64)
+    private String codigoBarras;
+
+    /** Item do Book Rumo ({@link CatalogoEpi}) de onde vieram CA e validade; null = cadastro manual. */
+    @Column(name = "catalogo_id")
+    private Long catalogoId;
+
     @Column(name = "estoque_minimo", nullable = false)
     private Integer estoqueMinimo = 0;
 

@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Boxes, Download, HardHat, Plus, ShieldAlert, ShieldCheck, TrendingUp, Upload, Warehouse, X } from 'lucide-react';
+import { BookOpenCheck, Boxes, Download, HardHat, Link2Off, Plus, ShieldAlert, ShieldCheck, TrendingUp, Upload, Warehouse, X } from 'lucide-react';
 import { dashboardApi, epiApi, planilhaApi, type EpiFiltro } from '@/api/services';
 import { MODO_DEMO, mensagemErro } from '@/api/http';
 import ModalImportacaoPlanilha from '@/components/ui/ModalImportacaoPlanilha';
+import BuscaCatalogoEpi from '@/components/epi/BuscaCatalogoEpi';
+import ModalImportarBook from '@/components/epi/ModalImportarBook';
 import { useCarregar } from '@/hooks/useCarregar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
@@ -14,13 +16,16 @@ import { Campo, ConfirmDialog, FormModal } from '@/components/ui/Modal';
 import { StatusBadge } from '@/components/ui/Badges';
 import { DonutChart, RankingChart } from '@/components/charts/Charts';
 import { CATEGORIAS, type Epi, type EpiForm } from '@/types';
+import { CATEGORIA_POR_TIPO, situacaoCa, type CatalogoEpi } from '@/types/catalogo';
 import { data, moeda, numero } from '@/utils/format';
 import { exportarXlsx } from '@/utils/xlsx';
 
 const VAZIO: EpiForm = {
   codigo: '', descricao: '', categoria: CATEGORIAS[0], ca: '', validadeCa: '',
-  estoqueMinimo: 0, estoqueMaximo: 0, valorUnitario: 0, observacoes: '',
+  estoqueMinimo: 0, estoqueMaximo: 0, valorUnitario: 0, observacoes: '', codigoBarras: '', catalogoId: null,
 };
+/** Campo de leitura do código de barras: o Enter do leitor não envia o formulário. */
+const semEnviar = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') e.preventDefault(); };
 const STATUS_ROTULO: Record<string, string> = { ABAIXO_MINIMO: 'Abaixo do mínimo', OK: 'OK', ACIMA_MAXIMO: 'Acima do máximo' };
 
 export default function EpisPage() {
@@ -54,6 +59,9 @@ export default function EpisPage() {
   const [salvando, setSalvando] = useState(false);
   const [excluir, setExcluir] = useState<Epi | null>(null);
   const [importar, setImportar] = useState(false);
+  const [importarBook, setImportarBook] = useState(false);
+  /** Item do Book Rumo escolhido no formulário (para mostrar o vínculo e avisos). */
+  const [doBook, setDoBook] = useState<CatalogoEpi | null>(null);
   const [exportando, setExportando] = useState(false);
 
   // planilha local (o que está na tela) — usada pelos perfis só de leitura e no modo demonstração
@@ -78,7 +86,9 @@ export default function EpisPage() {
 
   const abrir = (epi?: Epi) => {
     setEditando(epi ?? null);
-    setForm(epi ? { ...epi, ca: epi.ca ?? '', validadeCa: epi.validadeCa ?? '', observacoes: epi.observacoes ?? '' } : VAZIO);
+    setForm(epi ? { ...epi, ca: epi.ca ?? '', validadeCa: epi.validadeCa ?? '', observacoes: epi.observacoes ?? '',
+      codigoBarras: epi.codigoBarras ?? '', catalogoId: epi.catalogoId ?? null } : VAZIO);
+    setDoBook(null);
     setModal(true);
   };
   useEffect(() => { // ?editar=<id>: abre o formulário assim que a lista chegar
@@ -90,13 +100,42 @@ export default function EpisPage() {
   }, [editarUrl, lista.dados]);
   const set = <K extends keyof EpiForm>(k: K, v: EpiForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
+  /**
+   * Item do Book Rumo escolhido: preenche CA e validade (e, num EPI novo, descrição, código e categoria).
+   * Na edição, descrição e código ficam como estão (podem estar em uso nas planilhas e relatórios).
+   */
+  function selecionarDoBook(i: CatalogoEpi) {
+    const anterior = doBook;
+    // campo vazio ou ainda com o valor do item escolhido antes = pode trocar; digitado pela pessoa = fica
+    const trocavel = (atual: string | null | undefined, doAnterior: string | null | undefined) => !atual || (!!anterior && atual === doAnterior);
+    setDoBook(i);
+    setForm((f) => ({
+      ...f,
+      catalogoId: i.id,
+      ca: i.ca ?? '',
+      validadeCa: i.validadeCa ?? '',
+      codigoBarras: trocavel(f.codigoBarras, anterior?.codigoBarras) ? i.codigoBarras ?? f.codigoBarras ?? '' : f.codigoBarras,
+      ...(editando ? {} : {
+        descricao: trocavel(f.descricao, anterior?.nomeSap.slice(0, 120)) ? i.nomeSap.slice(0, 120) : f.descricao,
+        codigo: trocavel(f.codigo, (anterior?.sapFerrovia[0] ?? '').slice(0, 20)) ? (i.sapFerrovia[0] ?? '').slice(0, 20) : f.codigo,
+        categoria: CATEGORIA_POR_TIPO[i.tipo] ?? f.categoria,
+      }),
+    }));
+  }
+  const situacao = situacaoCa(form.validadeCa);
+  const outrosNoEstoque = doBook?.estoque.filter((e) => e.id !== editando?.id) ?? [];
+
   async function salvar() {
     setSalvando(true);
     try {
-      const payload = { ...form, validadeCa: form.validadeCa || null };
+      // "" e 0 = remover código de barras / vínculo com o book (null manteria o valor atual)
+      const payload = { ...form, validadeCa: form.validadeCa || null, codigoBarras: form.codigoBarras ?? '', catalogoId: form.catalogoId ?? 0 };
       if (editando) await epiApi.atualizar(editando.id, payload);
       else await epiApi.criar(payload);
-      avisar(editando ? 'EPI atualizado.' : 'EPI cadastrado.');
+      const msg = editando ? 'EPI atualizado.' : 'EPI cadastrado.';
+      // regra da Rumo: EPI cadastrado com CA válido (por ora só avisa, não bloqueia)
+      if (form.ca && situacaoCa(form.validadeCa) === 'vencido') avisar(`${msg} Atenção: CA vencido — a Rumo exige CA válido.`, true);
+      else avisar(msg);
       setModal(false);
       lista.recarregar(); dash.recarregar();
     } catch (e) {
@@ -149,6 +188,9 @@ export default function EpisPage() {
         </div>
         {podeEditar && (
           <div className="acoes-cabecalho">
+            <button className="btn" onClick={() => setImportarBook(true)} title="Importar o epis.json do Book de EPIs da Rumo">
+              <BookOpenCheck size={16} /> Importar Book Rumo
+            </button>
             <button className="btn" onClick={() => setImportar(true)}><Upload size={16} /> Importar planilha</button>
             <button className="btn" onClick={exportarPlanilha} disabled={exportando}>
               <Download size={16} /> {exportando ? 'Gerando…' : 'Exportar planilha'}
@@ -184,7 +226,7 @@ export default function EpisPage() {
       <Card semPadding>
         <div className="filtros">
           <Campo label="Buscar">
-            <input placeholder="Descrição, código ou CA" value={filtro.busca}
+            <input placeholder="Descrição, código, CA ou código de barras" value={filtro.busca}
               onChange={(e) => setFiltro({ ...filtro, busca: e.target.value })} />
           </Campo>
           <Campo label="Categoria">
@@ -226,6 +268,26 @@ export default function EpisPage() {
 
       <FormModal titulo={editando ? `Editar EPI · ${editando.descricao}` : 'Novo EPI'} aberto={modal}
         salvando={salvando} onFechar={() => setModal(false)} onSalvar={salvar}>
+        <div className="campo inteiro">
+          <span className="campo__rotulo">Buscar no Book Rumo (CA, SAP, descrição ou código de barras)</span>
+          <BuscaCatalogoEpi onSelecionar={selecionarDoBook} onCodigoNaoEncontrado={(c) => set('codigoBarras', c)} />
+          {form.catalogoId != null && (
+            <div className="vinculo-book">
+              <BookOpenCheck size={15} aria-hidden="true" />
+              <span>
+                Vinculado ao Book Rumo{doBook ? <>: <strong>{doBook.epi}</strong></> : ''} (ID {form.catalogoId})
+                {doBook && !doBook.exigeCa && ' · item sem CA no book (NA)'}
+                {editando && doBook && ' · descrição e código não foram alterados'}
+              </span>
+              <button type="button" className="btn btn--link" onClick={() => { set('catalogoId', null); setDoBook(null); }}>
+                <Link2Off size={14} /> Desvincular
+              </button>
+            </div>
+          )}
+          {outrosNoEstoque.length > 0 && (
+            <small className="aviso-texto">Este item do book já está no estoque como {outrosNoEstoque.map((e) => `${e.codigo} · ${e.descricao}`).join('; ')}.</small>
+          )}
+        </div>
         <Campo label="Código *"><input required value={form.codigo} onChange={(e) => set('codigo', e.target.value)} /></Campo>
         <Campo label="Categoria *">
           <select value={form.categoria} onChange={(e) => set('categoria', e.target.value)}>
@@ -234,7 +296,17 @@ export default function EpisPage() {
         </Campo>
         <Campo label="Descrição *" inteiro><input required value={form.descricao} onChange={(e) => set('descricao', e.target.value)} /></Campo>
         <Campo label="CA (Certificado de Aprovação)"><input value={form.ca ?? ''} onChange={(e) => set('ca', e.target.value)} /></Campo>
-        <Campo label="Validade do CA"><input type="date" value={form.validadeCa ?? ''} onChange={(e) => set('validadeCa', e.target.value)} /></Campo>
+        <Campo label="Validade do CA">
+          <input type="date" value={form.validadeCa ?? ''} onChange={(e) => set('validadeCa', e.target.value)}
+            className={form.ca && situacao === 'vencido' ? 'invalido' : undefined} aria-describedby="situacao-ca" />
+          {form.ca && situacao === 'vencido' && <small id="situacao-ca" className="erro-texto">CA vencido — a Rumo exige EPI com CA válido.</small>}
+          {form.ca && situacao === 'vencendo' && <small id="situacao-ca" className="aviso-texto">CA vence em até 90 dias.</small>}
+        </Campo>
+        <Campo label="Código de barras">
+          <input value={form.codigoBarras ?? ''} maxLength={64} inputMode="text" autoComplete="off"
+            placeholder="Leia com o leitor ou digite" onKeyDown={semEnviar}
+            onChange={(e) => set('codigoBarras', e.target.value)} />
+        </Campo>
         <Campo label="Estoque mínimo *"><input type="number" min={0} required value={form.estoqueMinimo} onChange={(e) => set('estoqueMinimo', Number(e.target.value))} /></Campo>
         <Campo label="Estoque máximo *"><input type="number" min={0} required value={form.estoqueMaximo} onChange={(e) => set('estoqueMaximo', Number(e.target.value))} /></Campo>
         <Campo label="Valor unitário (R$) *"><input type="number" min={0} step="0.01" required value={form.valorUnitario} onChange={(e) => set('valorUnitario', Number(e.target.value))} /></Campo>
@@ -244,6 +316,9 @@ export default function EpisPage() {
         <Campo label="Observações" inteiro><textarea rows={2} value={form.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} /></Campo>
       </FormModal>
 
+      {podeEditar && (
+        <ModalImportarBook aberto={importarBook} onFechar={() => setImportarBook(false)} />
+      )}
       {podeEditar && (
         <ModalImportacaoPlanilha modulo="estoque" aberto={importar} onFechar={() => setImportar(false)}
           onImportado={() => { lista.recarregar(); dash.recarregar(); }} />

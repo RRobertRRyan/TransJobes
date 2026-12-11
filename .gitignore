@@ -65,6 +65,10 @@ secrets.*
 *.xlsx
 *.xls
 *.csv
+# Book de EPIs da Rumo convertido (documento interno do cliente): vai para o banco pela importação, não para o Git
+epis.json
+**/book-epis/*.json
+__pycache__/
 
 # ================= IDE / editores
 .idea/
