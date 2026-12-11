@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { LogIn } from 'lucide-react';
+import { Eye, EyeOff, Info, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { MODO_DEMO, mensagemErro } from '@/api/http';
-import { Campo } from '@/components/ui/Modal';
 import logo from '@/assets/logo-transjobes.jpg';
 
+/** Tela de login: card claro e centralizado, campos espaçados e botão principal em largura total. */
 export default function LoginPage() {
   const { usuario, entrar } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState(MODO_DEMO ? 'admin@transjobes.com.br' : '');
   const [senha, setSenha] = useState(MODO_DEMO ? 'admin123' : '');
+  const [verSenha, setVerSenha] = useState(false);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
 
@@ -31,36 +32,53 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="login">
-      <div className="login__marca">
-        <img src={logo} alt="Transjobes Rodovias e Ferrovias" />
-        <h2 style={{ fontSize: 28, margin: 0 }}>Controle de EPIs e Uniformes</h2>
-        <p style={{ opacity: 0.85, maxWidth: 440, margin: 0 }}>
-          Entradas, entregas por funcionário, custos e indicadores de consumo em um só lugar.
-        </p>
-      </div>
-      <div className="login__form">
-        <form onSubmit={submit}>
-          <h1 style={{ margin: 0, fontSize: 22 }}>Entrar</h1>
-          <p style={{ margin: 0, color: 'var(--muted)' }}>Use sua conta corporativa.</p>
-          <Campo label="E-mail">
-            <input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Campo>
-          <Campo label="Senha">
-            <input type="password" required value={senha} onChange={(e) => setSenha(e.target.value)} />
-          </Campo>
-          {MODO_DEMO && (
-            <div className="alerta alerta--ca">
-              Modo demonstração: dados da planilha em memória, sem backend. Login: admin@transjobes.com.br / admin123.
-              Outros perfis: manutencao@ / manut123 · operador@ / operador123 (solicitante) · almox@ / almox123 · consulta@ / consulta123 (todos @transjobes.com.br)
+    <main className="login">
+      <div className="login__card">
+        <img className="login__logo" src={logo} alt="Transjobes Rodovias e Ferrovias" />
+
+        <header className="login__cabecalho">
+          <h1>Entrar na conta</h1>
+          <p>Use suas credenciais corporativas para continuar.</p>
+        </header>
+
+        <form className="login__form" onSubmit={submit} aria-describedby={erro ? 'login-erro' : undefined}>
+          <div className="login__campo">
+            <label htmlFor="login-email">E-mail corporativo</label>
+            <input id="login-email" type="email" required autoFocus autoComplete="username" inputMode="email"
+              placeholder="nome@transjobes.com.br" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </div>
+
+          <div className="login__campo">
+            <label htmlFor="login-senha">Senha</label>
+            <div className="login__senha">
+              <input id="login-senha" type={verSenha ? 'text' : 'password'} required autoComplete="current-password"
+                placeholder="Sua senha" value={senha} onChange={(e) => setSenha(e.target.value)} />
+              <button type="button" className="login__ver-senha" onClick={() => setVerSenha((v) => !v)}
+                aria-label={verSenha ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={verSenha} aria-controls="login-senha">
+                {verSenha ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
             </div>
-          )}
-          {erro && <div className="alerta alerta--estoque">{erro}</div>}
-          <button className="btn btn--primario" style={{ justifyContent: 'center', padding: 11 }} disabled={enviando}>
-            <LogIn size={16} /> {enviando ? 'Entrando…' : 'Entrar'}
+          </div>
+
+          {erro && <div id="login-erro" className="login__erro" role="alert">{erro}</div>}
+
+          <button type="submit" className="login__entrar" disabled={enviando} aria-busy={enviando}>
+            {enviando ? <><Loader2 size={18} className="girando" aria-hidden="true" /> Entrando…</> : 'Entrar'}
           </button>
         </form>
+
+        {MODO_DEMO && (
+          <div className="login__demo">
+            <Info size={15} aria-hidden="true" />
+            <div>
+              <strong>Modo demonstração</strong> · dados em memória, sem backend. Login: admin@transjobes.com.br / admin123.
+              <span>Outros perfis: manutencao@ / manut123 · operador@ / operador123 (solicitante) · almox@ / almox123 ·
+                consulta@ / consulta123 (todos @transjobes.com.br)</span>
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+      <p className="login__rodape">ERP Transjobes · Controle de EPIs e Frota</p>
+    </main>
   );
 }

@@ -309,13 +309,46 @@ ul.alertas { container-type: inline-size; }
 .legenda-lista__valor { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .legenda-lista__valor small { color: var(--muted); font-weight: 500; }
 
-/* ---------------- Login ---------------- */
-.login { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: 1.1fr 1fr; }
-.login__marca { background: linear-gradient(160deg, var(--brand) 0%, var(--brand-dark) 100%); color: #fff;
-  display: flex; flex-direction: column; justify-content: center; padding: 64px; gap: 18px; }
-.login__marca img { max-width: 360px; width: 100%; border-radius: 12px; }
-.login__form { display: grid; place-items: center; padding: 32px; }
-.login__form form { width: min(380px, 100%); display: flex; flex-direction: column; gap: 14px; animation: entrar .4s var(--ease) both; }
+/* ---------------- Login: card centralizado no verde da logo ---------------- */
+.login { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; padding: 32px 16px; background: radial-gradient(1200px 600px at 50% -10%, var(--brand-soft), transparent 70%), var(--bg); }
+/* o card é verde nos dois temas: cores fixas (não seguem os tokens do tema) para manter o contraste */
+.login__card { width: min(420px, 100%); background: linear-gradient(170deg, #00b056 0%, var(--brand) 55%, #009447 100%); color: #fff;
+  border-radius: 16px; box-shadow: 0 2px 4px rgba(7, 58, 32, .14), 0 16px 48px rgba(7, 58, 32, .30); padding: 36px 32px 32px;
+  display: flex; flex-direction: column; gap: 24px; animation: entrar .4s var(--ease) both; }
+.login__logo { width: 168px; height: auto; border-radius: 10px; align-self: center;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .85), 0 6px 18px rgba(7, 58, 32, .25); }
+.login__cabecalho { text-align: center; display: flex; flex-direction: column; gap: 6px; }
+.login__cabecalho h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: #fff; }
+.login__cabecalho p { margin: 0; color: rgba(255, 255, 255, .9); font-size: 14px; }
+.login__form { display: flex; flex-direction: column; gap: 18px; }
+.login__campo { display: flex; flex-direction: column; gap: 6px; }
+.login__campo label { font-size: 13px; font-weight: 600; color: #fff; }
+.login__campo input { width: 100%; height: 46px; border: 1px solid rgba(255, 255, 255, .6); background: #fff; color: #10201a;
+  border-radius: 10px; padding: 0 14px; font: inherit; font-size: 15px; outline: none; transition: border-color .15s, box-shadow .15s; }
+.login__campo input::placeholder { color: #6b7a72; }
+.login__campo input:focus-visible { border-color: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .55); }
+.login__senha { position: relative; }
+.login__senha input { padding-right: 46px; }
+.login__ver-senha { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 36px; height: 36px; display: grid;
+  place-items: center; border: 0; border-radius: 8px; background: none; color: #5b6b63; cursor: pointer; }
+.login__ver-senha:hover { color: #10201a; background: #eef3f0; }
+.login__ver-senha:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.login__erro { background: #fff; color: #b3261e; border-left: 4px solid #b3261e; border-radius: 10px; padding: 10px 12px;
+  font-size: 13.5px; font-weight: 550; }
+.login__entrar { height: 48px; width: 100%; margin-top: 4px; border: 0; border-radius: 10px; background: var(--brand-dark); color: #fff;
+  font: inherit; font-size: 15px; font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  cursor: pointer; box-shadow: 0 2px 6px rgba(7, 58, 32, .3); transition: background .15s, transform .05s; }
+.login__entrar:hover:not(:disabled) { background: var(--brand-deep); }
+.login__entrar:active:not(:disabled) { transform: translateY(1px); }
+.login__entrar:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.login__entrar:disabled { opacity: .8; cursor: progress; }
+.login__demo { display: flex; gap: 8px; align-items: flex-start; padding: 12px; border-radius: 10px; background: rgba(255, 255, 255, .14);
+  border: 1px dashed rgba(255, 255, 255, .5); color: rgba(255, 255, 255, .92); font-size: 12.5px; line-height: 1.45; }
+.login__demo svg { flex-shrink: 0; margin-top: 2px; }
+.login__demo strong { color: #fff; }
+.login__demo span { display: block; margin-top: 4px; }
+.login__rodape { margin: 0; font-size: 12px; color: var(--muted); }
 
 /* ---------------- Frota: grade de entrega dos diários ---------------- */
 .grade-diarios td, .grade-diarios th { padding: 6px 8px; text-align: center; }
@@ -436,8 +469,6 @@ ul.alertas { container-type: inline-size; }
   .topbar h1 { font-size: 17px; }
   .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
   .conteudo { gap: 16px; }
-  .login { grid-template-columns: 1fr; }
-  .login__marca { padding: 32px; }
 }
 
 /* =========================================================
@@ -530,11 +561,10 @@ ul.alertas { container-type: inline-size; }
   .celula-diario { min-width: 64px; font-size: 10.5px; padding: 6px; }
 
   /* login */
-  .login__marca { padding: calc(24px + env(safe-area-inset-top)) 20px 24px; gap: 10px; }
-  .login__marca img { max-width: 220px; }
-  .login__marca h2 { font-size: 20px !important; }
-  .login__marca p { font-size: 13px; }
-  .login__form { padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); place-items: start center; }
+  .login { justify-content: flex-start; padding: calc(24px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); }
+  .login__card { padding: 28px 20px 24px; gap: 20px; border-radius: 14px; }
+  .login__logo { width: 140px; }
+  .login__campo input { font-size: 16px; } /* evita o zoom automático do iOS */
 }
 
 /* celulares bem estreitos (ex.: 320–360px) */
