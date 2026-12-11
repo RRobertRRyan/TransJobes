@@ -211,19 +211,19 @@ public class ExportacaoPlanilhaService {
         return a != null && b != null && PlanilhaUtil.normalizar(a).equals(PlanilhaUtil.normalizar(b));
     }
 
-    private static String periodo(LocalDate i, LocalDate f) {
+    static String periodo(LocalDate i, LocalDate f) {
         if (i == null && f == null) return null;
         return (i != null ? i.format(PlanilhaUtil.DATA_BR) : "início") + " a " + (f != null ? f.format(PlanilhaUtil.DATA_BR) : "hoje");
     }
 
-    private static String filtros(String... paresRotuloValor) {
+    static String filtros(String... paresRotuloValor) {
         List<String> partes = new ArrayList<>();
         for (int i = 0; i + 1 < paresRotuloValor.length; i += 2)
             if (!vazio(paresRotuloValor[i + 1])) partes.add(paresRotuloValor[i] + ": " + paresRotuloValor[i + 1]);
         return partes.isEmpty() ? "sem filtros" : String.join(" · ", partes);
     }
 
-    private static String titulo(String relatorio, String filtros) {
+    static String titulo(String relatorio, String filtros) {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         return Stream.of(relatorio, filtros, "gerado em " + LocalDateTime.now().format(DATA_HORA)
                         + (auth != null ? " por " + auth.getName() : ""))

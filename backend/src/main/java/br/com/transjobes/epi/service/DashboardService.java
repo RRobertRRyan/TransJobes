@@ -58,7 +58,8 @@ public class DashboardService {
                 .filter(e -> cat == null || cat.equals(e.getCategoria())).toList();
         LocalDate limiteCa = LocalDate.now().plusDays(90);
 
-        List<Alerta> alertas = alertas(epis, LocalDate.now(), limiteCa);
+        // todos os alertas (a tela mostra os primeiros e tem busca/abas; a exportação leva a lista inteira)
+        List<Alerta> alertas = alertas(epis, LocalDate.now(), limiteCa, Integer.MAX_VALUE);
 
         // tendência do período anterior para comparação: os mesmos meses deslocados pelo nº de meses
         // do período (mês i do atual ↔ mês i do anterior), todos os tipos, mesmos filtros
@@ -104,9 +105,13 @@ public class DashboardService {
 
     /**
      * Alertas ordenados por criticidade: severidade → estoque antes de CA → maior déficit relativo
-     * (estoque) ou validade mais antiga (CA). Limitado a {@link #MAX_ALERTAS}.
+     * (estoque) ou validade mais antiga (CA). Limitado a {@link #MAX_ALERTAS} (ou a {@code limite}).
      */
     static List<Alerta> alertas(List<Epi> epis, LocalDate hoje, LocalDate limiteCa) {
+        return alertas(epis, hoje, limiteCa, MAX_ALERTAS);
+    }
+
+    static List<Alerta> alertas(List<Epi> epis, LocalDate hoje, LocalDate limiteCa, int limite) {
         record Item(Alerta a, int tipo, double chave) {}
         List<Item> itens = new ArrayList<>();
         for (Epi e : epis) {
@@ -132,7 +137,7 @@ public class DashboardService {
         return itens.stream()
                 .sorted(Comparator.<Item>comparingInt(i -> ORDEM_SEVERIDADE.indexOf(i.a().severidade()))
                         .thenComparingInt(Item::tipo).thenComparingDouble(Item::chave))
-                .limit(MAX_ALERTAS).map(Item::a).toList();
+                .limit(limite).map(Item::a).toList();
     }
 
     // ---------------------------------------------------------------- Estoque

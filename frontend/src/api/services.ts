@@ -28,7 +28,10 @@ function crud<T, F>(base: string) {
 }
 
 export type EpiFiltro = { busca?: string; categoria?: string; status?: StatusEstoque | '' };
-export const epiApi = crud<Epi, EpiForm>('/epis');
+export const epiApi = {
+  ...crud<Epi, EpiForm>('/epis'),
+  obter: (id: number) => http.get<Epi>(`/epis/${id}`).then((r) => r.data),
+};
 
 /** Book de EPIs da Rumo (dados no banco, consultados com login). */
 export const catalogoEpiApi = {
@@ -189,5 +192,8 @@ export const planilhaApi = {
   exportarEstoque: (f: FiltroExportEstoque) => baixar('/planilhas/estoque/exportar', f, `estoque-${hoje()}.xlsx`),
   exportarColaboradores: (f: FiltroExportColaboradores) => baixar('/planilhas/colaboradores/exportar', f, `colaboradores-${hoje()}.xlsx`),
   exportarMovimentacoes: (f: FiltroExportMovimentacoes) => baixar('/planilhas/movimentacoes/exportar', f, `movimentacoes-${hoje()}.xlsx`),
+  /** Visão Geral com os filtros da tela: .xlsx (uma aba por bloco) ou .csv (seções, ; e vírgula decimal). */
+  exportarVisaoGeral: (f: { inicio?: string; fim?: string; categoria?: string; setor?: string }, formato: 'xlsx' | 'csv') =>
+    baixar('/planilhas/visao-geral/exportar', { ...f, formato }, `visao-geral-${hoje()}.${formato}`),
   encarregados: () => http.get<EncarregadoResumo[]>('/planilhas/encarregados').then((r) => r.data),
 };

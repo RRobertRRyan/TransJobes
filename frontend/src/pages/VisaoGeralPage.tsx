@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BadgeCheck, CalendarClock, DollarSign, ExternalLink, FilterX, LineChart, PackageCheck, PackagePlus, PackageX, RefreshCw,
-  ShieldAlert, ShieldX, Table2, TriangleAlert, Users, Warehouse, X,
+  BadgeCheck, CalendarClock, ChevronDown, DollarSign, Download, ExternalLink, FileSpreadsheet, FileText, Printer, FilterX, LineChart, PackageCheck, PackagePlus, PackageX, RefreshCw,
+  Search, ShieldAlert, ShieldX, Table2, TriangleAlert, Users, Warehouse, X,
 } from 'lucide-react';
-import { dashboardApi, funcionarioApi } from '@/api/services';
+import { dashboardApi, funcionarioApi, planilhaApi } from '@/api/services';
+import { mensagemErro } from '@/api/http';
+import { useToast } from '@/components/ui/Toast';
+import { imprimirComo } from '@/utils/imprimir';
 import { useCarregar } from '@/hooks/useCarregar';
 import { useAuth } from '@/context/AuthContext';
 import KpiCard from '@/components/ui/KpiCard';
@@ -13,6 +16,7 @@ import { Campo } from '@/components/ui/Modal';
 import PeriodoFiltro, { ATALHOS, atalhoAtivo, periodoPadrao, type Atalho, type Periodo } from '@/components/ui/PeriodoFiltro';
 import { DonutChart, RankingLista, TendenciaChart, percentual } from '@/components/charts/Charts';
 import GavetaMovimentosMes from '@/components/dashboard/GavetaMovimentosMes';
+import { ModalAtualizarCa, ModalRepor } from '@/components/dashboard/AcoesAlerta';
 import { CATEGORIAS, EQUIPES, type Alerta, type DashVisaoGeral, type SeveridadeAlerta } from '@/types';
 import { data, hojeISO, moeda, numero } from '@/utils/format';
 
@@ -123,6 +127,19 @@ export default function VisaoGeralPage() {
   const comFiltro = !!(categoria || setor);
   const equipeCurta = setor.replace(/^Equipe\s+/i, '');
   const rodapeEstoque = (txt: string) => (setor ? `${txt} · todas as equipes` : txt);
+  const { usuario, podeEditar } = useAuth();
+  const avisar = useToast();
+  const [exportando, setExportando] = useState<'csv' | 'xlsx' | null>(null);
+  async function exportar(formato: 'csv' | 'xlsx') {
+    setExportando(formato);
+    try {
+      await planilhaApi.exportarVisaoGeral({ ...periodo, categoria: categoria || undefined, setor: setor || undefined }, formato);
+    } catch (e) {
+      avisar(mensagemErro(e), true);
+    } finally {
+      setExportando(null);
+    }
+  }
 
   return (
     <>
@@ -140,6 +157,8 @@ export default function VisaoGeralPage() {
             {equipes.map((q) => <option key={q} value={q}>{q}</option>)}
           </select>
         </Campo>
+        <MenuExportar exportando={exportando} planilhas={podeEditar} desabilitado={!d}
+          onExportar={(f) => void exportar(f)} onImprimir={() => imprimirComo('imprimindo-visao')} />
         <div className="frescor" aria-live="polite">
           <span>{carregando ? 'Atualizando…' : frescor ? `Atualizado ${frescor}` : ''}</span>
           <button type="button" className="btn btn--icone btn--fantasma" onClick={() => void recarregar()} disabled={carregando}
@@ -147,6 +166,12 @@ export default function VisaoGeralPage() {
             <RefreshCw size={16} className={carregando ? 'girando' : ''} />
           </button>
         </div>
+      </div>
+
+      <div className="cabecalho-impressao" aria-hidden="true">
+        <strong>Visão Geral · Transjobes</strong>
+        <span>Período: {data(periodo.inicio)} a {data(periodo.fim)} · Categoria: {categoria || 'todas'} · Equipe: {setor || 'todas'}</span>
+        <span>Gerado em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}{usuario ? ` por ${usuario.nome}` : ''}</span>
       </div>
 
       {comFiltro && (
@@ -244,7 +269,8 @@ export default function VisaoGeralPage() {
               ) : <div className="vazio">Nenhuma entrega no período{comFiltro ? ' para esses filtros' : ''}.</div>}
             </Card>
             <Card titulo="Alertas" subtitulo={categoria ? `Do mais crítico para o menos crítico · ${categoria}` : 'Do mais crítico para o menos crítico'}>
-              <PainelAlertas alertas={d.alertas} totalEstoque={d.episAbaixoMinimo} totalCa={d.casVencendo90Dias} />
+              <PainelAlertas alertas={d.alertas} totalEstoque={d.episAbaixoMinimo} totalCa={d.casVencendo90Dias}
+                onAtualizado={() => void recarregar()} />
             </Card>
           </div>
         </div>
@@ -252,6 +278,51 @@ export default function VisaoGeralPage() {
       <GavetaMovimentosMes mes={mesAberto} periodo={periodo} categoria={categoria} equipe={setor} daEquipe={daEquipe}
         onFechar={() => setMesAberto(null)} />
     </>
+  );
+}
+
+/**
+ * Exportar: CSV e Excel vêm do servidor com os filtros da tela (só almoxarifado, como os demais relatórios);
+ * PDF usa a impressão do navegador num layout de relatório (qualquer perfil, é o que já está na tela).
+ */
+function MenuExportar({ exportando, planilhas, desabilitado, onExportar, onImprimir }: {
+  exportando: 'csv' | 'xlsx' | null; planilhas: boolean; desabilitado: boolean;
+  onExportar: (f: 'csv' | 'xlsx') => void; onImprimir: () => void;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setAberto(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false); };
+    document.addEventListener('mousedown', fora); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
+  }, [aberto]);
+  const escolher = (f: () => void) => { setAberto(false); f(); };
+  return (
+    <div className="menu-exportar" ref={ref}>
+      <button type="button" className="btn btn--contorno" aria-haspopup="menu" aria-expanded={aberto}
+        disabled={desabilitado || !!exportando} onClick={() => setAberto((v) => !v)}>
+        <Download size={15} /> {exportando ? 'Gerando…' : 'Exportar'} <ChevronDown size={14} />
+      </button>
+      {aberto && (
+        <div className="menu" role="menu">
+          {planilhas && (
+            <>
+              <button type="button" role="menuitem" onClick={() => escolher(() => onExportar('xlsx'))}>
+                <FileSpreadsheet size={16} /> <span>Excel (.xlsx)<small>Uma aba por bloco</small></span>
+              </button>
+              <button type="button" role="menuitem" onClick={() => escolher(() => onExportar('csv'))}>
+                <FileText size={16} /> <span>CSV (.csv)<small>Separado por “;”</small></span>
+              </button>
+            </>
+          )}
+          <button type="button" role="menuitem" onClick={() => escolher(onImprimir)}>
+            <Printer size={16} /> <span>PDF / imprimir<small>Como está na tela</small></span>
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -325,58 +396,110 @@ function iconeAlerta(a: Alerta) {
   return a.severidade === 'CRITICA' ? ShieldX : CalendarClock;
 }
 
-export function PainelAlertas({ alertas, totalEstoque, totalCa }: { alertas: Alerta[]; totalEstoque: number; totalCa: number }) {
+type AbaAlertas = 'TODOS' | 'ESTOQUE' | 'CA';
+const semAcentoBusca = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
+
+/** Alertas com busca ao digitar, abas Todos/Estoque/CA e ações no próprio alerta (Repor, Atualizar CA). */
+export function PainelAlertas({ alertas, totalEstoque, totalCa, onAtualizado }: {
+  alertas: Alerta[]; totalEstoque: number; totalCa: number; onAtualizado?: () => void;
+}) {
   const { podeEditar } = useAuth();
+  const [aba, setAba] = useState<AbaAlertas>('TODOS');
+  const [busca, setBusca] = useState('');
+  const [limite, setLimite] = useState(MAX_ALERTAS);
+  const [repor, setRepor] = useState<Alerta | null>(null);
+  const [atualizarCa, setAtualizarCa] = useState<Alerta | null>(null);
+  useEffect(() => setLimite(MAX_ALERTAS), [aba, busca]);
+
+  const ordenados = useMemo(() => ordenarAlertas(alertas), [alertas]);
+  const contagem = useMemo(() => ({
+    TODOS: ordenados.length,
+    ESTOQUE: ordenados.filter((a) => a.tipo === 'ESTOQUE').length,
+    CA: ordenados.filter((a) => a.tipo === 'CA').length,
+  }), [ordenados]);
+  const filtrados = useMemo(() => {
+    const termos = semAcentoBusca(busca).split(/\s+/).filter(Boolean);
+    return ordenados.filter((a) => (aba === 'TODOS' || a.tipo === aba)
+      && termos.every((t) => semAcentoBusca([a.descricao, a.referencia, a.ca, a.mensagem].filter(Boolean).join(' ')).includes(t)));
+  }, [ordenados, aba, busca]);
+
   if (!alertas.length) return <div className="vazio">Nenhum alerta no momento.</div>;
-  const visiveis = ordenarAlertas(alertas).slice(0, MAX_ALERTAS);
-  const vistosEstoque = visiveis.filter((a) => a.tipo === 'ESTOQUE').length;
-  const vistosCa = visiveis.length - vistosEstoque;
+  const visiveis = filtrados.slice(0, limite);
+  const restantes = filtrados.length - visiveis.length;
+  const ABAS: [AbaAlertas, string][] = [['TODOS', 'Todos'], ['ESTOQUE', 'Estoque'], ['CA', 'CA']];
 
   return (
-    <>
-      <ul className="alertas">
-        {visiveis.map((a) => {
-          const sev = SEVERIDADE[a.severidade ?? 'MEDIA'];
-          const Icone = iconeAlerta(a);
-          const deficit = Math.max(1, (a.minimo ?? 0) - (a.saldo ?? 0));
-          return (
-            <li key={`${a.tipo}-${a.referencia}`} className={`alerta alerta--${a.tipo === 'ESTOQUE' ? 'estoque' : 'ca'} alerta--${sev.classe}`}>
-              <Icone size={18} className="alerta__icone" aria-hidden="true" />
-              <div className="alerta__texto">
-                <div className="alerta__titulo">
-                  <span className={`selo-sev selo-sev--${sev.classe}`}>{sev.rotulo}</span>
-                  <strong>{a.descricao ?? a.referencia}</strong>
-                </div>
-                <div className="alerta__detalhe">{detalhe(a)}</div>
-              </div>
-              {a.epiId != null && (
-                <div className="alerta__acoes">
-                  <Link className="btn btn--mini" to={`/estoque?item=${a.epiId}`} title="Abrir o item no estoque">
-                    <ExternalLink size={14} /> <span>Abrir</span>
-                  </Link>
-                  {podeEditar && a.tipo === 'ESTOQUE' && (
-                    <Link className="btn btn--mini btn--mini-primario" to={`/entradas?novo=1&epi=${a.epiId}&qtd=${deficit}`}
-                      title={`Registrar entrada (reposição de ${deficit} un.)`}>
-                      <PackagePlus size={14} /> <span>Repor</span>
-                    </Link>
-                  )}
-                  {podeEditar && a.tipo === 'CA' && (
-                    <Link className="btn btn--mini btn--mini-primario" to={`/estoque?editar=${a.epiId}`} title="Atualizar CA e validade">
-                      <BadgeCheck size={14} /> <span>Atualizar CA</span>
-                    </Link>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {(totalEstoque > vistosEstoque || totalCa > vistosCa) && (
-        <div className="alertas__rodape">
-          {totalEstoque > vistosEstoque && <Link to={ROTA_ABAIXO_MINIMO}>Ver todos abaixo do mínimo ({numero(totalEstoque)})</Link>}
-          {totalCa > vistosCa && <Link to={ROTA_CA_VENCENDO}>Ver todos os CAs ({numero(totalCa)})</Link>}
+    <div className="painel-alertas">
+      <div className="painel-alertas__ferramentas">
+        <div className="alternador" role="tablist" aria-label="Tipo de alerta">
+          {ABAS.map(([id, rotulo]) => (
+            <button key={id} type="button" role="tab" aria-selected={aba === id} aria-pressed={aba === id} onClick={() => setAba(id)}>
+              {rotulo} <span className="contador">{numero(contagem[id])}</span>
+            </button>
+          ))}
         </div>
+        <label className="gaveta-mes__busca painel-alertas__busca">
+          <Search size={15} aria-hidden="true" />
+          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar EPI, código ou CA"
+            aria-label="Buscar nos alertas" />
+        </label>
+      </div>
+
+      {!filtrados.length ? (
+        <div className="vazio">
+          {busca ? <>Nenhum alerta para “{busca}”. <button type="button" className="link-botao" onClick={() => setBusca('')}>Limpar a busca</button></>
+            : `Nenhum alerta de ${aba === 'CA' ? 'CA' : 'estoque'}.`}
+        </div>
+      ) : (
+        <ul className="alertas">
+          {visiveis.map((a) => {
+            const sev = SEVERIDADE[a.severidade ?? 'MEDIA'];
+            const Icone = iconeAlerta(a);
+            return (
+              <li key={`${a.tipo}-${a.referencia}`} className={`alerta alerta--${a.tipo === 'ESTOQUE' ? 'estoque' : 'ca'} alerta--${sev.classe}`}>
+                <Icone size={18} className="alerta__icone" aria-hidden="true" />
+                <div className="alerta__texto">
+                  <div className="alerta__titulo">
+                    <span className={`selo-sev selo-sev--${sev.classe}`}>{sev.rotulo}</span>
+                    <strong>{a.descricao ?? a.referencia}</strong>
+                  </div>
+                  <div className="alerta__detalhe">{detalhe(a)}</div>
+                </div>
+                {a.epiId != null && (
+                  <div className="alerta__acoes">
+                    <Link className="btn btn--mini" to={`/estoque?item=${a.epiId}`} title="Abrir o item no estoque">
+                      <ExternalLink size={14} /> <span>Abrir</span>
+                    </Link>
+                    {podeEditar && a.tipo === 'ESTOQUE' && (
+                      <button type="button" className="btn btn--mini btn--mini-primario" onClick={() => setRepor(a)}
+                        title="Registrar a entrada (reposição) sem sair da Visão Geral">
+                        <PackagePlus size={14} /> <span>Repor</span>
+                      </button>
+                    )}
+                    {podeEditar && a.tipo === 'CA' && (
+                      <button type="button" className="btn btn--mini btn--mini-primario" onClick={() => setAtualizarCa(a)}
+                        title="Atualizar CA e validade sem sair da Visão Geral">
+                        <BadgeCheck size={14} /> <span>Atualizar CA</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
-    </>
+      <div className="alertas__rodape">
+        {restantes > 0 && (
+          <button type="button" className="link-botao" onClick={() => setLimite((l) => l + 10)}>
+            Mostrar mais {numero(Math.min(10, restantes))} (de {numero(restantes)})
+          </button>
+        )}
+        {aba !== 'CA' && totalEstoque > 0 && <Link to={ROTA_ABAIXO_MINIMO}>Ver no estoque: abaixo do mínimo ({numero(totalEstoque)})</Link>}
+        {aba !== 'ESTOQUE' && totalCa > 0 && <Link to={ROTA_CA_VENCENDO}>Ver no estoque: CAs ({numero(totalCa)})</Link>}
+      </div>
+      <ModalRepor alerta={repor} onFechar={() => setRepor(null)} onSalvo={() => onAtualizado?.()} />
+      <ModalAtualizarCa alerta={atualizarCa} onFechar={() => setAtualizarCa(null)} onSalvo={() => onAtualizado?.()} />
+    </div>
   );
 }

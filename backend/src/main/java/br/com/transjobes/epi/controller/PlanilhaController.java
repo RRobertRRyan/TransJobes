@@ -6,6 +6,7 @@ import br.com.transjobes.epi.exception.RecursoNaoEncontradoException;
 import br.com.transjobes.epi.model.StatusEstoque;
 import br.com.transjobes.epi.model.TipoMovimentacao;
 import br.com.transjobes.epi.service.planilha.ExportacaoPlanilhaService;
+import br.com.transjobes.epi.service.planilha.ExportacaoVisaoGeralService;
 import br.com.transjobes.epi.service.planilha.ImportacaoPlanilhaService;
 import br.com.transjobes.epi.service.planilha.ModeloPlanilha;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,7 @@ import java.util.List;
  * GET  /api/planilhas/estoque/exportar?busca&categoria&status
  * GET  /api/planilhas/colaboradores/exportar?busca&cargo&ativo&setor
  * GET  /api/planilhas/movimentacoes/exportar?inicio&fim&tipos&epiId&funcionarioId&categoria&busca&setor&encarregadoId
+ * GET  /api/planilhas/visao-geral/exportar?inicio&fim&categoria&setor&formato=xlsx|csv
  * GET  /api/planilhas/encarregados                                 opções do filtro "encarregado"
  * </pre>
  *
@@ -48,6 +50,9 @@ public class PlanilhaController {
 
     private final ImportacaoPlanilhaService importacao;
     private final ExportacaoPlanilhaService exportacao;
+    private final ExportacaoVisaoGeralService exportacaoVisaoGeral;
+
+    static final MediaType CSV = MediaType.parseMediaType("text/csv;charset=UTF-8");
 
     @GetMapping("/{modulo}/modelo")
     public ResponseEntity<byte[]> modelo(@PathVariable String modulo) {
@@ -98,6 +103,17 @@ public class PlanilhaController {
                 (entradas ? "entradas-" : "movimentacoes-") + LocalDate.now() + ".xlsx");
     }
 
+    @GetMapping("/visao-geral/exportar")
+    public ResponseEntity<byte[]> exportarVisaoGeral(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
+            @RequestParam(required = false) String categoria,
+            @RequestParam(required = false) String setor,
+            @RequestParam(defaultValue = "xlsx") String formato) {
+        var a = exportacaoVisaoGeral.exportar(inicio, fim, categoria, setor, formato);
+        return arquivo(a.bytes(), "visao-geral-" + LocalDate.now() + "." + a.extensao(), a.extensao().equals("csv") ? CSV : XLSX);
+    }
+
     @GetMapping("/encarregados")
     public List<PlanilhaDTO.EncarregadoResumo> encarregados() {
         return exportacao.encarregados();
@@ -110,8 +126,12 @@ public class PlanilhaController {
     }
 
     private static ResponseEntity<byte[]> arquivo(byte[] bytes, String nome) {
+        return arquivo(bytes, nome, XLSX);
+    }
+
+    private static ResponseEntity<byte[]> arquivo(byte[] bytes, String nome, MediaType tipo) {
         return ResponseEntity.ok()
-                .contentType(XLSX)
+                .contentType(tipo)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename(nome, StandardCharsets.UTF_8).build().toString())
                 .header("X-Content-Type-Options", "nosniff")

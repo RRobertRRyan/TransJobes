@@ -308,6 +308,41 @@ const rotas: [string, RegExp, Handler][] = [
   ['post', /^\/planilhas\/(estoque|colaboradores|entradas)\/importar$/, () => {
     throw regra('A importação de planilhas grava no banco de dados e não está disponível no modo demonstração.');
   }],
+  // Visão Geral (demo): mesmos dados da rota /dashboard/visao-geral; CSV como o servidor, XLSX numa aba só
+  ['get', /^\/planilhas\/visao-geral\/exportar$/, async (_m, p) => {
+    const rota = rotas.find((r) => r[1].source.includes('visao-geral$') && r[1].source.includes('dashboard'))!;
+    const d = rota[2]([] as unknown as RegExpMatchArray, p, null) as import('@/types').DashVisaoGeral;
+    const mes = (ym: string) => `${ym.slice(5)}/${ym.slice(0, 4)}`;
+    const ant = d.tendenciaAnterior ?? [];
+    const sec: unknown[][][] = [
+      [['Indicador', 'Valor'], ['Valor em estoque (R$)', d.valorEmEstoque], ['Custo de EPIs entregues (R$)', d.custoSaidasPeriodo],
+        ['Variação do custo vs. período anterior (%)', d.variacaoCustoPct], ['Itens entregues', d.itensEntreguesPeriodo],
+        ['Funcionários atendidos', d.funcionariosAtendidos], ['EPIs abaixo do mínimo', d.episAbaixoMinimo],
+        ['CAs vencidos ou a vencer em 90 dias', d.casVencendo90Dias]],
+      [['Mês', 'Saídas (R$)', 'Entradas (R$)', 'Baixas (R$)', 'Mês do período anterior', 'Saídas no período anterior (R$)'],
+        ...d.tendencia.map((s, i) => [mes(s.mes), s.saidas, s.entradas, s.baixas, ant[i] ? mes(ant[i].mes) : null, ant[i]?.saidas ?? null])],
+      [['Categoria', 'Entregue (R$)', 'Itens'], ...d.custoPorCategoria.map((c) => [c.nome, c.valor, c.quantidade])],
+      [['Posição', 'EPI', 'Itens entregues', 'Custo (R$)'], ...d.topEpis.map((t, i) => [i + 1, t.nome, t.quantidade, t.valor])],
+      [['Severidade', 'Tipo', 'Código', 'EPI', 'Saldo', 'Mínimo', 'CA', 'Validade do CA'],
+        ...d.alertas.map((a) => [a.severidade, a.tipo, a.referencia, a.descricao, a.saldo, a.minimo, a.ca, a.validadeCa])],
+    ];
+    if (p.get('formato') === 'csv') {
+      const cel = (v: unknown) => {
+        if (v == null) return '';
+        if (typeof v === 'number') return String(Math.round(v * 100) / 100).replace('.', ',');
+        const s = /^[=+\-@\t\r\n]/.test(String(v)) ? `'${v}` : String(v); // contra fórmula, como o servidor
+        return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const txt = '\uFEFF' + sec.map((t) => t.map((l) => l.map(cel).join(';')).join('\r\n')).join('\r\n\r\n') + '\r\n';
+      return new Blob([txt], { type: 'text/csv;charset=utf-8' });
+    }
+    const { gerarXlsx } = await import('@/utils/xlsx');
+    const linhas = sec.flatMap((t, i) => t.slice(1).map((l) => ({
+      'Bloco': ['Resumo', 'Tendência', 'Categorias', 'Top EPIs', 'Alertas'][i],
+      ...Object.fromEntries(l.map((v, j) => [`Coluna ${j + 1}`, v])),
+    })));
+    return gerarXlsx(linhas, { aba: 'Visão Geral' });
+  }],
   ['get', /^\/planilhas\/encarregados$/, () => USUARIOS.filter((u) => u.perfil === 'ENCARREGADO')
     .map((u) => ({ id: u.id, nome: u.nome, setor: u.setor ?? null }))],
   // ---- autenticação

@@ -1026,3 +1026,44 @@ ul.alertas { container-type: inline-size; }
 .gaveta-mes__quebra { white-space: normal; min-width: 140px; }
 .gaveta-mes__quebra small { display: block; color: var(--muted); font-size: 11.5px; }
 .pilha-curta { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------------- Visão Geral · bloco 3 (alertas, exportar, impressão) ---------------- */
+.painel-alertas { display: flex; flex-direction: column; gap: 12px; }
+.painel-alertas__ferramentas { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.painel-alertas__busca { flex: 1 1 180px; }
+.alternador .contador { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--surface-2);
+  font-size: 11px; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
+.alternador button[aria-pressed='true'] .contador { background: var(--surface); color: var(--text); }
+.alertas__rodape .link-botao { font-size: inherit; }
+.modal-acao__resumo { margin: 0; font-size: 13px; color: var(--muted); }
+.modal-acao__resumo strong { color: var(--text); }
+
+.menu-exportar { position: relative; }
+.menu-exportar .menu { min-width: 230px; }
+.menu-exportar .menu button span { display: flex; flex-direction: column; line-height: 1.25; }
+.menu-exportar .menu button small { color: var(--muted); font-size: 11.5px; }
+.filtros--visao .menu-exportar { margin-left: auto; align-self: flex-end; }
+.filtros--visao .menu-exportar + .frescor { margin-left: 0; }
+@media (max-width: 760px) { .filtros--visao .menu-exportar { margin-left: 0; } }
+
+/* relatório impresso / PDF: layout fixo (A4 deitado), tema claro, sem menu, filtros e botões */
+.cabecalho-impressao { display: none; }
+body.imprimindo-visao .app { display: block; }
+body.imprimindo-visao .sidebar, body.imprimindo-visao .topbar, body.imprimindo-visao .sidebar-fundo { display: none !important; }
+body.imprimindo-visao .conteudo { width: 1040px; max-width: 1040px; margin: 0; padding: 0; }
+body.imprimindo-visao .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+body.imprimindo-visao .grade-2 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+body.imprimindo-visao .grade-2-igual { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+body.imprimindo-visao .filtros--visao, body.imprimindo-visao .filtros-ativos, body.imprimindo-visao .cartao-acoes,
+body.imprimindo-visao .painel-alertas__ferramentas, body.imprimindo-visao .alerta__acoes, body.imprimindo-visao .alertas__rodape,
+body.imprimindo-visao .kpi__acao, body.imprimindo-visao .toasts { display: none !important; }
+body.imprimindo-visao .cabecalho-impressao { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px;
+  border-bottom: 2px solid #00a54f; font-size: 12px; color: #333; }
+body.imprimindo-visao .cabecalho-impressao strong { font-size: 16px; color: #0b4d2c; }
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body.imprimindo-visao { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.imprimindo-visao .conteudo { width: 100%; }
+  body.imprimindo-visao .card { box-shadow: none; break-inside: avoid; }
+  body.imprimindo-visao .alerta { break-inside: avoid; }
+}
