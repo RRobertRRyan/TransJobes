@@ -152,8 +152,12 @@ export interface PainelFrota {
   custoCombustivel: number;
   custoManutencao: number;
   emUso: number;
+  /** Card "Diários de bordo": mês de referência (yyyy-MM), sempre o anterior ao atual. */
+  diariosMesReferencia: string;
   diariosEntregues: number;
   diariosNaoEntregues: number;
+  /** Frotas ativas sem marcação no mês de referência. */
+  diariosSemRegistro: number;
   porMes: SerieFrota[];
   trabalhados: Trabalhado[];
   revisoes: ItemRanking[];

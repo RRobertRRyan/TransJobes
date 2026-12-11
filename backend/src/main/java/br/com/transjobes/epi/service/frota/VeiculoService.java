@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -91,12 +92,17 @@ public class VeiculoService {
     /** Marca/desmarca a entrega do diário de bordo físico de um mês. */
     @Transactional
     public void marcarDiario(Long id, String mes, boolean entregue) {
-        if (!mes.matches("\\d{4}-\\d{2}")) throw new RegraNegocioException("Mês inválido: use o formato yyyy-MM");
+        final String competencia;
+        try {
+            competencia = YearMonth.parse(mes).toString(); // rejeita 2026-13, 2026-00, 11/2026...
+        } catch (DateTimeParseException | NullPointerException ex) {
+            throw new RegraNegocioException("Mês inválido: use o formato yyyy-MM");
+        }
         Veiculo v = obter(id);
-        DiarioEntrega e = entregaRepo.findByVeiculoIdAndMes(id, mes).orElseGet(() -> {
+        DiarioEntrega e = entregaRepo.findByVeiculoIdAndMes(id, competencia).orElseGet(() -> {
             DiarioEntrega n = new DiarioEntrega();
             n.setVeiculo(v);
-            n.setMes(mes);
+            n.setMes(competencia);
             return n;
         });
         e.setEntregue(entregue);

@@ -145,8 +145,11 @@ public final class FrotaDTO {
             BigDecimal custoCombustivel,
             BigDecimal custoManutencao,
             long emUso,
+            /* card "Diários de bordo": mês de referência (yyyy-MM, sempre o anterior ao atual) e contagens desse mês */
+            String diariosMesReferencia,
             long diariosEntregues,
             long diariosNaoEntregues,
+            long diariosSemRegistro,
             List<SerieFrota> porMes,
             List<Trabalhado> trabalhados,
             List<ItemRanking> revisoes,

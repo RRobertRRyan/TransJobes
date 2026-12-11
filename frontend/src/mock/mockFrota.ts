@@ -292,7 +292,11 @@ export function criarRotasFrota(ctx: Ctx) {
       const diarios = db.diarios.filter((d) => ids.has(d.veiculoId) && d.data >= ini && d.data <= fim);
       const todasOs = db.ordens.filter((o) => ids.has(o.veiculoId));
       const osPeriodo = todasOs.filter((o) => o.dataAbertura >= ini && o.dataAbertura <= fim);
-      const entregas = db.entregas.filter((e) => ids.has(e.veiculoId) && e.mes >= ini.slice(0, 7) && e.mes <= fim.slice(0, 7));
+      // card "Diários de bordo": sempre o mês anterior ao atual (= FrotaDashboardService.diariosDoMes)
+      const [ah, mh] = ctx.hoje().split('-').map(Number);
+      const mesRef = mh === 1 ? `${ah - 1}-12` : `${ah}-${String(mh - 1).padStart(2, '0')}`;
+      const marcas = new Map(db.entregas.filter((e) => ids.has(e.veiculoId) && e.mes === mesRef).map((e) => [e.veiculoId, e.entregue]));
+      const entreguesRef = [...marcas.values()].filter(Boolean).length;
       const rod = (l: DiarioM[], t: TipoVeiculo) => l.filter((d) => veic(d.veiculoId)?.tipo === t).reduce((s, d) => s + (rodado(d) ?? 0), 0);
       const comb = (l: DiarioM[]) => l.reduce((s, d) => s + d.valorCombustivel, 0);
       const porVeic = new Map<number, DiarioM[]>();
@@ -308,8 +312,10 @@ export function criarRotasFrota(ctx: Ctx) {
         custoCombustivel: comb(diarios),
         custoManutencao: osPeriodo.reduce((s, o) => s + custoOS(o), 0),
         emUso: db.diarios.filter((d) => ids.has(d.veiculoId) && d.medidorRetorno == null).length,
-        diariosEntregues: entregas.filter((e) => e.entregue).length,
-        diariosNaoEntregues: entregas.filter((e) => !e.entregue).length,
+        diariosMesReferencia: mesRef,
+        diariosEntregues: entreguesRef,
+        diariosNaoEntregues: marcas.size - entreguesRef,
+        diariosSemRegistro: ativos.filter((v) => !marcas.has(v.id)).length,
         porMes: mesesEntre(ini.slice(0, 7), fim.slice(0, 7)).map((mes) => {
           const dm = diarios.filter((d) => d.data.startsWith(mes));
           return { mes, rodadoKm: rod(dm, 'VEICULO'), rodadoHoras: rod(dm, 'MAQUINA'), litros: dm.reduce((s, d) => s + d.litros, 0),

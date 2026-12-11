@@ -12,7 +12,10 @@ import { Campo } from '@/components/ui/Modal';
 import PeriodoFiltro, { periodoPadrao } from '@/components/ui/PeriodoFiltro';
 import { DonutChart, LinhasMensaisChart, RankingChart } from '@/components/charts/Charts';
 import { REVISAO_LABEL, STATUS_OS_LABEL, type StatusOS, type StatusRevisao, type Trabalhado } from '@/types/frota';
-import { medida, mesCurto, moeda, numero } from '@/utils/format';
+import { medida, mesCurto, mesExtenso, mesSeguinte, moeda, numero } from '@/utils/format';
+
+/** Cores fixas por status (a rosca descarta fatias zeradas, mas mantém o índice da cor). */
+const DIARIO_CORES = ['var(--chart-1)', 'var(--danger)', 'var(--cat-outros)'];
 
 /** Indicadores de Frota & OS — equivalente ao painel da planilha "Gestão de Frotas". */
 export default function PainelFrotaPage() {
@@ -84,11 +87,15 @@ export default function PainelFrotaPage() {
               { chave: 'manutencao', nome: 'Manutenção (OS)', cor: 'var(--chart-4)', tracejado: true },
             ]} />
           </Card>
-          <Card titulo="Diários de bordo" subtitulo="Entrega mensal do diário físico">
-            <DonutChart campo="quantidade" cores={['var(--chart-1)', 'var(--danger)']} dados={[
-              { id: null, nome: 'Entregues', quantidade: d.diariosEntregues, valor: null },
-              { id: null, nome: 'Não entregues', quantidade: d.diariosNaoEntregues, valor: null },
-            ]} />
+          <Card titulo="Diários de bordo"
+            subtitulo={`Referência: ${mesExtenso(d.diariosMesReferencia)} · diário físico entregue em ${mesExtenso(mesSeguinte(d.diariosMesReferencia)).split('/')[0]}`}>
+            {d.diariosEntregues + d.diariosNaoEntregues + d.diariosSemRegistro === 0
+              ? <div className="vazio">Nenhuma frota para {mesExtenso(d.diariosMesReferencia)}.</div>
+              : <DonutChart campo="quantidade" rotuloTotal="Frotas" cores={DIARIO_CORES} dados={[
+                  { id: null, nome: 'Entregues', quantidade: d.diariosEntregues, valor: null },
+                  { id: null, nome: 'Não entregues', quantidade: d.diariosNaoEntregues, valor: null },
+                  { id: null, nome: 'Sem registro', quantidade: d.diariosSemRegistro, valor: null },
+                ]} />}
           </Card>
         </div>
       )}
@@ -139,7 +146,10 @@ export default function PainelFrotaPage() {
             <thead>
               <tr>
                 <th>Frota</th>
-                {meses.map((m) => <th key={m}>{mesCurto(m)}</th>)}
+                {meses.map((m) => (
+                  <th key={m} className={m === d?.diariosMesReferencia ? 'mes-referencia' : undefined}
+                    title={m === d?.diariosMesReferencia ? 'Mês de referência do card "Diários de bordo"' : undefined}>{mesCurto(m)}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -149,7 +159,7 @@ export default function PainelFrotaPage() {
                   {meses.map((m) => {
                     const st = v.diarios[m];
                     return (
-                      <td key={m}>
+                      <td key={m} className={m === d?.diariosMesReferencia ? 'mes-referencia' : undefined}>
                         <button disabled={!podeFrota} onClick={() => alternarDiario(v.id, m, st)}
                           className={`celula-diario ${st === undefined ? 'vazio' : st ? 'sim' : 'nao'}`}>
                           {st === undefined ? '—' : st ? 'Entregue' : 'Não entregue'}

@@ -12,8 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -28,6 +30,40 @@ public class FrotaDashboardService {
     private final OrdemServicoService osService;
     private final DiarioEntregaRepository entregaRepo;
 
+    /** Fuso da operação: a virada do mês segue o horário de Brasília, não o UTC do servidor. */
+    static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
+
+    /** Resultado do card "Diários de bordo" para um mês de referência. */
+    record DiariosMes(YearMonth mes, long entregues, long naoEntregues, long semRegistro) {}
+
+    /**
+     * Mês de referência do card "Diários de bordo": sempre o mês ANTERIOR ao atual, porque o diário
+     * físico entregue/cobrado em um mês é o da competência do mês anterior (em dezembro → novembro;
+     * em janeiro → dezembro do ano anterior).
+     */
+    static YearMonth mesReferenciaDiarios(Clock relogio) {
+        return YearMonth.now(relogio.withZone(FUSO)).minusMonths(1);
+    }
+
+    /**
+     * Conta, no mês de referência, as frotas com diário entregue, não entregue e as frotas ATIVAS sem
+     * marcação. Marcações de frotas desativadas depois continuam contando (a frota rodava naquele mês).
+     *
+     * @param veiculos frotas consideradas (já filtradas por tipo)
+     * @param entregas marcações da grade (de qualquer mês; as de outros meses são ignoradas)
+     */
+    static DiariosMes diariosDoMes(YearMonth mes, Collection<Veiculo> veiculos, Collection<DiarioEntrega> entregas) {
+        Set<Long> ids = veiculos.stream().map(Veiculo::getId).collect(Collectors.toSet());
+        String chave = mes.toString(); // yyyy-MM, o mesmo formato gravado na coluna diario_entrega.mes
+        var doMes = entregas.stream()
+                .filter(e -> chave.equals(e.getMes()) && e.getEntregue() != null && ids.contains(e.getVeiculo().getId()))
+                .collect(Collectors.toMap(e -> e.getVeiculo().getId(), DiarioEntrega::getEntregue, (a, b) -> b));
+        long entregues = doMes.values().stream().filter(Boolean::booleanValue).count();
+        long semRegistro = veiculos.stream()
+                .filter(v -> Boolean.TRUE.equals(v.getAtivo()) && !doMes.containsKey(v.getId())).count();
+        return new DiariosMes(mes, entregues, doMes.size() - entregues, semRegistro);
+    }
+
     public Painel painel(LocalDate inicio, LocalDate fim, TipoVeiculo tipo) {
         LocalDate f = fim != null ? fim : LocalDate.now();
         LocalDate i = inicio != null ? inicio : f.minusMonths(11).withDayOfMonth(1);
@@ -41,8 +77,9 @@ public class FrotaDashboardService {
         var osPeriodo = todasOs.stream()
                 .filter(o -> !o.getDataAbertura().isBefore(i) && !o.getDataAbertura().isAfter(f)).toList();
 
-        var entregas = entregaRepo.findByMesBetween(YearMonth.from(i).toString(), YearMonth.from(f).toString()).stream()
-                .filter(e -> ids.contains(e.getVeiculo().getId())).toList();
+        // card "Diários de bordo": sempre o mês anterior ao atual, independente do período filtrado
+        YearMonth referencia = mesReferenciaDiarios(Clock.systemUTC());
+        var diariosMes = diariosDoMes(referencia, veiculos, entregaRepo.findByMes(referencia.toString()));
 
         // série mensal
         List<SerieFrota> serie = new ArrayList<>();
@@ -88,8 +125,10 @@ public class FrotaDashboardService {
                 combustivel(diarios),
                 osPeriodo.stream().map(OrdemServico::getCustoTotal).reduce(BigDecimal.ZERO, BigDecimal::add),
                 diarioService.buscar(null, null, null, tipo).stream().filter(d -> d.getMedidorRetorno() == null).count(),
-                entregas.stream().filter(DiarioEntrega::getEntregue).count(),
-                entregas.stream().filter(e -> !e.getEntregue()).count(),
+                diariosMes.mes().toString(),
+                diariosMes.entregues(),
+                diariosMes.naoEntregues(),
+                diariosMes.semRegistro(),
                 serie, trabalhados, revisoes, osStatus);
     }
 

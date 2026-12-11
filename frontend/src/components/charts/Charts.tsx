@@ -182,9 +182,12 @@ const pct = (v: number) => {
  * "Demais (n)" (cinza, expansível na legenda). Com `cores` próprias (ex.: status) não agrupa.
  */
 export function montarFatias(dados: ItemRanking[], campo: 'valor' | 'quantidade', limiar: number, cores?: string[]) {
-  const itens = dados.map((d) => ({ nome: d.nome || 'Sem categoria', valor: Number(d[campo]) || 0 })).filter((d) => d.valor > 0);
+  // a cor própria segue a posição ORIGINAL do item (antes de descartar os zerados), senão uma fatia
+  // zerada desloca as cores das seguintes (ex.: "Sem registro" herdaria o vermelho de "Não entregues")
+  const itens = dados.map((d, i) => ({ nome: d.nome || 'Sem categoria', valor: Number(d[campo]) || 0, ordem: i }))
+    .filter((d) => d.valor > 0);
   const total = itens.reduce((s, d) => s + d.valor, 0);
-  if (cores) return { total, fatias: itens.map((d, i): Fatia => ({ ...d, pct: d.valor / total, cor: cores[i % cores.length] })) };
+  if (cores) return { total, fatias: itens.map(({ ordem, ...d }): Fatia => ({ ...d, pct: d.valor / total, cor: cores[ordem % cores.length] })) };
   itens.sort((a, b) => b.valor - a.valor);
   let principais = itens.filter((d, i) => i < CORES_CATEGORIAS.length && d.valor / total >= limiar);
   let resto = itens.slice(principais.length);

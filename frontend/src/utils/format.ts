@@ -22,6 +22,18 @@ export const mesCurto = (ym: string) => {
   return `${MESES[Number(m) - 1]}/${a.slice(2)}`;
 };
 
+const MESES_EXTENSO = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+/** "2026-11" -> "novembro/2026"; valor fora do formato yyyy-MM volta como veio. */
+export const mesExtenso = (ym: string) => {
+  const [a, m] = ym.split('-').map(Number);
+  return a && m >= 1 && m <= 12 ? `${MESES_EXTENSO[m - 1]}/${a}` : ym;
+};
+/** "2026-11" -> "2026-12" (virada de ano incluída). */
+export const mesSeguinte = (ym: string) => {
+  const [a, m] = ym.split('-').map(Number);
+  return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`;
+};
+
 export const hojeISO = () => new Date().toLocaleDateString('sv-SE');
 export const isoMenosMeses = (meses: number) => {
   const d = new Date();
