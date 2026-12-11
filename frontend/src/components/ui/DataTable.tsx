@@ -15,17 +15,23 @@ interface Props<T extends { id: number }> {
   onEditar?: (linha: T) => void;
   onExcluir?: (linha: T) => void;
   acoesExtras?: (linha: T) => ReactNode;
-  porPagina?: number;
+  /** Itens por página; `null` = lista contínua (sem páginas), com cabeçalho fixo e só um contador no rodapé. */
+  porPagina?: number | null;
   vazio?: string;
+  /** Rótulo do contador da lista contínua, no singular e no plural (padrão: registro/registros). */
+  rotuloContador?: [string, string];
 }
 
 /**
- * Tabela com ordenação, paginação e ações de Editar/Excluir em cada linha.
+ * Tabela com ordenação, paginação (ou lista contínua, com `porPagina={null}`) e ações de Editar/Excluir em cada linha.
  * No celular cada linha vira um cartão (rótulo: valor) — ver ".tabela-cards" no global.css.
  */
 export default function DataTable<T extends { id: number }>({
   colunas, dados, onEditar, onExcluir, acoesExtras, porPagina = 15, vazio = 'Nenhum registro encontrado.',
+  rotuloContador = ['registro', 'registros'],
 }: Props<T>) {
+  const continua = porPagina === null;
+  const tamanho = porPagina ?? Math.max(1, dados.length);
   const [ordem, setOrdem] = useState<{ chave: string; asc: boolean } | null>(null);
   const [pagina, setPagina] = useState(0);
   const topo = useRef<HTMLDivElement>(null);
@@ -45,9 +51,9 @@ export default function DataTable<T extends { id: number }>({
     });
   }, [dados, ordem, colunas]);
 
-  const totalPaginas = Math.max(1, Math.ceil(ordenados.length / porPagina));
+  const totalPaginas = Math.max(1, Math.ceil(ordenados.length / tamanho));
   const paginaAtual = Math.min(pagina, totalPaginas - 1);
-  const visiveis = ordenados.slice(paginaAtual * porPagina, (paginaAtual + 1) * porPagina);
+  const visiveis = continua ? ordenados : ordenados.slice(paginaAtual * tamanho, (paginaAtual + 1) * tamanho);
   const temAcoes = onEditar || onExcluir || acoesExtras;
 
   const ordenarPor = (chave: string) => setOrdem((o) => ({ chave, asc: o?.chave === chave ? !o.asc : true }));
@@ -75,7 +81,7 @@ export default function DataTable<T extends { id: number }>({
           </button>
         </div>
       )}
-      <div className="tabela-wrap">
+      <div className={`tabela-wrap ${continua ? 'tabela-wrap--continua' : ''}`}>
         <table className="tabela-cards">
           <thead>
             <tr>
@@ -118,7 +124,12 @@ export default function DataTable<T extends { id: number }>({
         </table>
         {!dados.length && <div className="vazio">{vazio}</div>}
       </div>
-      {dados.length > porPagina && (
+      {continua && dados.length > 0 && (
+        <div className="paginacao paginacao--contador" aria-live="polite">
+          <span>{dados.length} {dados.length === 1 ? rotuloContador[0] : rotuloContador[1]}</span>
+        </div>
+      )}
+      {!continua && dados.length > tamanho && (
         <div className="paginacao">
           <span>{dados.length} registros · página {paginaAtual + 1} de {totalPaginas}</span>
           <div className="paginacao__botoes">

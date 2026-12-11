@@ -240,7 +240,7 @@ export default function OrdensServicoPage() {
             <Download size={16} /> Exportar Excel
           </button>
         </div>
-        <DataTable colunas={colunas} dados={lista} vazio="Nenhuma OS no filtro. Use “Abrir OS” para registrar uma manutenção."
+        <DataTable colunas={colunas} dados={lista} porPagina={null} rotuloContador={['ordem de serviço', 'ordens de serviço']} vazio="Nenhuma OS no filtro. Use “Abrir OS” para registrar uma manutenção."
           acoesExtras={podeAbrirOS ? (o) => (
             <>
               <button className="btn" title="Materiais do almoxarifado da OS" aria-label="Materiais da OS" onClick={() => abrirMateriais(o)}>

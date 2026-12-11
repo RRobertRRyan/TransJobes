@@ -261,7 +261,7 @@ export default function EpisPage() {
             )}
           </div>
         )}
-        <DataTable colunas={colunas} dados={linhas}
+        <DataTable colunas={colunas} dados={linhas} porPagina={null} rotuloContador={['item', 'itens']}
           onEditar={podeEditar ? abrir : undefined}
           onExcluir={podeEditar ? setExcluir : undefined} />
       </Card>

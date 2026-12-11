@@ -233,6 +233,20 @@ tbody tr { transition: background .12s; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .paginacao { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; color: var(--muted); font-size: 12.5px; }
 .paginacao__botoes { display: flex; gap: 6px; }
+/* lista contínua (DataTable com porPagina={null}): a tabela rola dentro de uma área da altura da tela, com o cabeçalho
+   fixo no topo dela. Precisa ser assim porque a tabela larga rola na horizontal, e um contêiner com rolagem horizontal
+   "prende" o sticky (não daria para grudar no topo da página). De quebra, a barra horizontal fica sempre à vista.
+   No celular a tabela vira cartões sem cabeçalho e segue a rolagem natural da página. */
+@media (min-width: 641px) {
+  /* altura: tela − barra superior − contador do rodapé − respiro, para o cabeçalho nunca passar por baixo da barra */
+  .tabela-wrap--continua { max-height: calc(100vh - var(--topbar-h) - 104px); max-height: calc(100dvh - var(--topbar-h) - 104px);
+    overflow: auto; overscroll-behavior-x: contain; }
+  .tabela-wrap--continua thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
+}
+.paginacao--contador { justify-content: flex-start; border-top: 1px solid var(--border); }
+/* dentro de janelas (modal) a lista inteira rola com a própria janela: sem uma segunda área de rolagem */
+.modal .tabela-wrap--continua { max-height: none; overflow-y: visible; }
+.modal .tabela-wrap--continua thead th { position: static; }
 .ordenar-celular { display: none; }
 
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650; white-space: nowrap; }

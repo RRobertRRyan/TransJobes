@@ -167,7 +167,7 @@ export default function RetiradaBiometricaPage() {
         </div>
 
         {aba === 'historico' ? (
-          <DataTable colunas={colunasHist} dados={h} vazio="Nenhuma requisição registrada."
+          <DataTable colunas={colunasHist} dados={h} porPagina={null} rotuloContador={['requisição', 'requisições']} vazio="Nenhuma requisição registrada."
             acoesExtras={(r) => (
               <>
                 {r.status === 'RETIRADO' && (
@@ -221,7 +221,7 @@ export default function RetiradaBiometricaPage() {
                       {sel.observacoes && <> · <em>{sel.observacoes}</em></>}</div>
                   </div>
                   {sel.anexos.length > 0 && <FotosAnexadas r={sel} />}
-                  <DataTable porPagina={50} dados={sel.itens} colunas={[
+                  <DataTable porPagina={null} rotuloContador={['item', 'itens']} dados={sel.itens} colunas={[
                     { chave: 'epiDescricao', titulo: 'Item', render: (i) => <span><strong>{i.epiDescricao}</strong> <span style={{ color: 'var(--muted)' }}>· {i.epiCodigo}</span></span> },
                     { chave: 'epiCa', titulo: 'CA', render: (i) => i.epiCa ?? '—' },
                     { chave: 'quantidade', titulo: 'Qtd', numerica: true, render: (i) => <strong>{i.quantidade}</strong> },
@@ -305,7 +305,7 @@ export default function RetiradaBiometricaPage() {
       <Modal largo titulo={`Auditoria · requisição #${auditoria?.r.id ?? ''} (${auditoria ? origemReq(auditoria.r) : ''})`} aberto={!!auditoria}
         onFechar={() => setAuditoria(null)}>
         {auditoria && (
-          <DataTable porPagina={20} dados={auditoria.logs} vazio="Nenhum evento registrado." colunas={[
+          <DataTable porPagina={null} rotuloContador={['evento', 'eventos']} dados={auditoria.logs} vazio="Nenhum evento registrado." colunas={[
             { chave: 'dataHora', titulo: 'Data/hora', render: (l) => dataHora(l.dataHora) },
             { chave: 'evento', titulo: 'Evento', render: (l) => EVENTO[l.evento] },
             { chave: 'sucesso', titulo: 'Resultado', render: (l) => <span className={`badge ${l.sucesso ? 'badge--ok' : 'badge--perigo'}`}>{l.sucesso ? 'Sucesso' : 'Falha'}</span> },

@@ -182,7 +182,7 @@ export default function VeiculosPage() {
             <Download size={16} /> Exportar Excel
           </button>
         </div>
-        <DataTable colunas={colunas} dados={lista.dados ?? []}
+        <DataTable colunas={colunas} dados={lista.dados ?? []} porPagina={null} rotuloContador={['veículo', 'veículos']}
           acoesExtras={podeFrota ? (v) => (
             <button className="btn" title="Registrar revisão" onClick={() => setRev({ v, data: hojeISO(), medidor: v.medidorAtual ?? '' })}>
               <Wrench size={15} />

@@ -343,7 +343,7 @@ function VisaoAlmoxarifado() {
             <Download size={16} /> Exportar Excel
           </button>
         </div>
-        <DataTable porPagina={10} dados={porEquipe} vazio="Nenhuma solicitação no período." colunas={[
+        <DataTable porPagina={null} rotuloContador={['equipe', 'equipes']} dados={porEquipe} vazio="Nenhuma solicitação no período." colunas={[
           { chave: 'equipe', titulo: 'Equipe', render: (l) => <strong>{l.equipe}</strong> },
           { chave: 'solicitacoes', titulo: 'Solicitações', numerica: true },
           { chave: 'trocas', titulo: 'Trocas', numerica: true },

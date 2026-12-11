@@ -199,7 +199,7 @@ export default function DiarioBordoPage() {
             <Download size={16} /> Exportar Excel
           </button>
         </div>
-        <DataTable colunas={colunas} dados={l}
+        <DataTable colunas={colunas} dados={l} porPagina={null} rotuloContador={['lançamento', 'lançamentos']}
           acoesExtras={podeFrota ? (d) => d.emUso ? (
             <button className="btn" title="Registrar retorno" onClick={() => abrir(d)}><CornerDownLeft size={15} /></button>) : null : undefined}
           onEditar={podeFrota ? abrir : undefined}

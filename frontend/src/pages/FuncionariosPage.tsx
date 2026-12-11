@@ -190,7 +190,7 @@ export default function FuncionariosPage() {
             </button>
           )}
         </div>
-        <DataTable colunas={colunas} dados={lista.dados ?? []}
+        <DataTable colunas={colunas} dados={lista.dados ?? []} porPagina={null} rotuloContador={['colaborador', 'colaboradores']}
           acoesExtras={(f) => (
             <>
               {podeEditar && f.ativo && (
@@ -248,7 +248,7 @@ export default function FuncionariosPage() {
             <p style={{ marginTop: 0, color: 'var(--muted)' }}>
               Matrícula {ficha.f.matricula} · {ficha.f.cargo} · Admissão {data(ficha.f.dataAdmissao)}
             </p>
-            <DataTable porPagina={12} dados={ficha.itens} vazio="Nenhum EPI registrado para este funcionário."
+            <DataTable porPagina={null} rotuloContador={['registro', 'registros']} dados={ficha.itens} vazio="Nenhum EPI registrado para este funcionário."
               colunas={[
                 { chave: 'data', titulo: 'Data', render: (m) => data(m.data) },
                 { chave: 'epiDescricao', titulo: 'EPI' },

@@ -124,7 +124,7 @@ export default function PainelFrotaPage() {
 
       {d && (
         <Card titulo="Km / horas trabalhados por equipamento" subtitulo="Consumo médio = km (ou h) por litro" semPadding>
-          <DataTable<Trabalhado & { id: number }> porPagina={10}
+          <DataTable<Trabalhado & { id: number }> porPagina={null} rotuloContador={['equipamento', 'equipamentos']}
             dados={d.trabalhados.map((t) => ({ ...t, id: t.veiculoId }))}
             colunas={[
               { chave: 'frotaNumero', titulo: 'Frota nº', valor: (t) => Number(t.frotaNumero) },

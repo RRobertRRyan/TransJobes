@@ -282,7 +282,8 @@ export default function MovimentacoesPage({ modo }: { modo: Modo }) {
             </button>
           )}
         </div>
-        <DataTable colunas={colunas} dados={lista.dados ?? []}
+        <DataTable colunas={colunas} dados={lista.dados ?? []} porPagina={null}
+          rotuloContador={entradas ? ['entrada', 'entradas'] : ['movimentação', 'movimentações']}
           acoesExtras={(m) => (m.requisicaoId ? (
             <button className="btn" title="Comprovante da retirada (imprimir / PDF)" aria-label="Comprovante da retirada"
               onClick={() => requisicaoApi.buscar(m.requisicaoId!).then((r) => imprimirComprovante(r)).catch((e) => avisar(mensagemErro(e), true))}>
