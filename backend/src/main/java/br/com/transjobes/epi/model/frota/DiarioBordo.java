@@ -45,7 +45,8 @@ public class DiarioBordo {
     @Column(name = "medidor_retorno")
     private Double medidorRetorno;
 
-    @Column(length = 120)
+    /** Local e serviço realizado ("Descrição" no diário físico). */
+    @Column(length = 255)
     private String destino;
 
     @Column(nullable = false)
@@ -60,6 +61,10 @@ public class DiarioBordo {
 
     @Column(length = 255)
     private String observacoes;
+
+    /** Quem assinou/conferiu a linha no diário físico. */
+    @Column(length = 120)
+    private String assinatura;
 
     @Column(name = "criado_em", nullable = false, updatable = false)
     private LocalDateTime criadoEm;

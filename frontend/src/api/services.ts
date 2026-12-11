@@ -3,7 +3,7 @@ import type {
   DashEstoque, DashFuncionarios, DashMovimentos, DashVisaoGeral, Epi, EpiForm, Filtro,
   Funcionario, FuncionarioForm, LoginResponse, Movimentacao, MovimentacaoForm, StatusEstoque, Usuario,
 } from '@/types';
-import type { Diario, DiarioForm, OrdemForm, OrdemServico, PainelFrota, Veiculo, VeiculoForm } from '@/types/frota';
+import type { Diario, DiarioForm, DiarioMensal, DiarioMensalRequest, OrdemForm, ResultadoDiarioMensal, OrdemServico, PainelFrota, Veiculo, VeiculoForm } from '@/types/frota';
 import type {
   CapturaFacial, LogBiometria, NovaRequisicao, NovaSolicitacaoEquipe, Requisicao, ResultadoRetirada, StatusBiometria, StatusRequisicao,
 } from '@/types/requisicao';
@@ -60,7 +60,15 @@ export const veiculoApi = {
   marcarDiario: (id: number, mes: string, entregue: boolean) =>
     http.put(`/frota/veiculos/${id}/diarios/${mes}`, { entregue }),
 };
-export const diarioApi = crud<Diario, DiarioForm>('/frota/diarios');
+export const diarioApi = {
+  ...crud<Diario, DiarioForm>('/frota/diarios'),
+  /** Grade mensal (modelo Trans Jobes) de uma frota. */
+  mensal: (veiculoId: number, mes: string, signal?: AbortSignal) =>
+    http.get<DiarioMensal>('/frota/diarios/mensal', { params: { veiculoId, mes }, signal }).then((r) => r.data),
+  /** Grava a grade do mês de uma vez (tudo ou nada). */
+  salvarMensal: (req: DiarioMensalRequest) =>
+    http.put<ResultadoDiarioMensal>('/frota/diarios/mensal', req).then((r) => r.data),
+};
 /** A OS pode levar junto uma nova requisição de materiais (reserva o estoque ao salvar). */
 type OrdemPayload = OrdemForm & { requisicao?: NovaRequisicao | null };
 export const ordemApi = crud<OrdemServico, OrdemPayload>('/frota/ordens');

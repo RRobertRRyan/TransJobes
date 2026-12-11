@@ -58,16 +58,17 @@ public final class FrotaDTO {
             @Size(max = 120) String motoristaNome,
             @NotNull @PositiveOrZero Double medidorSaida,
             @PositiveOrZero Double medidorRetorno,
-            @Size(max = 120) String destino,
+            @Size(max = 255) String destino,
             @PositiveOrZero Double litros,
             @PositiveOrZero BigDecimal valorCombustivel,
-            @Size(max = 255) String observacoes) {}
+            @Size(max = 255) String observacoes,
+            @Size(max = 120) String assinatura) {}
 
     public record DiarioResponse(
             Long id, LocalDate data, Long veiculoId, String frotaNumero, String equipamento, TipoVeiculo tipo,
             String unidade, String placa, Long funcionarioId, String motorista, Double medidorSaida,
             Double medidorRetorno, Double rodado, String destino, Double litros, BigDecimal valorCombustivel,
-            String origem, boolean emUso, String observacoes) {
+            String origem, boolean emUso, String observacoes, String assinatura) {
 
         public static DiarioResponse of(DiarioBordo d) {
             var v = d.getVeiculo();
@@ -76,9 +77,51 @@ public final class FrotaDTO {
                     v.getTipo(), v.getTipo().getUnidade(), v.getPlaca(), f != null ? f.getId() : null,
                     f != null ? f.getNome() : d.getMotoristaNome(), d.getMedidorSaida(), d.getMedidorRetorno(),
                     d.getRodado(), d.getDestino(), d.getLitros(), d.getValorCombustivel(), d.getOrigem(),
-                    d.getMedidorRetorno() == null, d.getObservacoes());
+                    d.getMedidorRetorno() == null, d.getObservacoes(), d.getAssinatura());
         }
     }
+
+    // ------------------------------------------------------------ Diário de bordo mensal (lote)
+    /**
+     * Uma linha da grade mensal. {@code id} preenchido = lançamento existente: atualiza, ou exclui se a
+     * linha vier sem conteúdo (sem saída, chegada, abastecimento, assinatura nem descrição).
+     */
+    public record DiarioMensalLinha(
+            Long id,
+            @NotNull @Min(1) @Max(31) Integer dia,
+            @PositiveOrZero Double medidorSaida,
+            @PositiveOrZero Double medidorRetorno,
+            @PositiveOrZero Double litros,
+            @PositiveOrZero @Digits(integer = 10, fraction = 2) BigDecimal valorCombustivel,
+            @Size(max = 120) String assinatura,
+            @Size(max = 255) String descricao) {
+
+        public boolean semConteudo() {
+            return medidorSaida == null && medidorRetorno == null
+                    && (litros == null || litros == 0) && (valorCombustivel == null || valorCombustivel.signum() == 0)
+                    && (assinatura == null || assinatura.isBlank()) && (descricao == null || descricao.isBlank());
+        }
+    }
+
+    /** Grade mensal enviada de uma vez: cabeçalho (mês, frota, motorista) + linhas alteradas. */
+    public record DiarioMensalRequest(
+            @NotNull Long veiculoId,
+            @NotBlank @Pattern(regexp = "\\d{4}-\\d{2}", message = "use o formato yyyy-MM") String mes,
+            Long funcionarioId,
+            @Size(max = 120) String motoristaNome,
+            @NotNull @Size(max = 200) List<@NotNull @jakarta.validation.Valid DiarioMensalLinha> linhas) {}
+
+    /** Diário mensal de uma frota: cabeçalho + lançamentos diários do mês. */
+    public record DiarioMensal(
+            String mes, Long veiculoId, String frotaNumero, String equipamento, String modelo, String placa,
+            TipoVeiculo tipo, String unidade, Long funcionarioId, String motorista,
+            /** último km/horímetro antes do mês: sugere a saída do primeiro dia */
+            Double medidorAnterior,
+            List<DiarioResponse> lancamentos,
+            /** resumos mensais migrados da planilha nesse mês (não editáveis na grade) */
+            long consolidados) {}
+
+    public record ResultadoDiarioMensal(int criados, int atualizados, int excluidos, DiarioMensal diario) {}
 
     // ------------------------------------------------------------ Ordens de serviço
     public record OrdemRequest(

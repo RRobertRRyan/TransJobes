@@ -37,15 +37,17 @@ interface ModalProps {
   children: ReactNode;
   largo?: boolean;
   rodape?: ReactNode;
+  /** classe extra no painel (ex.: modal--grade para folhas largas) */
+  classe?: string;
 }
 
-export function Modal({ titulo, aberto, onFechar, children, largo, rodape }: ModalProps) {
+export function Modal({ titulo, aberto, onFechar, children, largo, rodape, classe }: ModalProps) {
   useModalAberto(aberto, onFechar);
   const fundo = useCliqueFundo(onFechar);
   if (!aberto) return null;
   return createPortal(
     <div className="modal-fundo" {...fundo}>
-      <div className={`card modal ${largo ? 'modal--largo' : ''}`} role="dialog" aria-modal="true" aria-label={titulo}>
+      <div className={`card modal ${largo ? 'modal--largo' : ''} ${classe ?? ''}`} role="dialog" aria-modal="true" aria-label={titulo}>
         <div className="modal__cab">
           <h2>{titulo}</h2>
           <button className="btn btn--icone btn--fantasma" onClick={onFechar} aria-label="Fechar"><X size={18} /></button>

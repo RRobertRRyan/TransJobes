@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CornerDownLeft, Download, Droplet, Fuel, Gauge, Hourglass, ListChecks, Plus, Route } from 'lucide-react';
+import { CalendarDays, CornerDownLeft, Download, Droplet, Fuel, Gauge, Hourglass, ListChecks, Plus, Route } from 'lucide-react';
 import { diarioApi, funcionarioApi, veiculoApi } from '@/api/services';
 import { mensagemErro } from '@/api/http';
 import { useCarregar } from '@/hooks/useCarregar';
@@ -11,6 +11,7 @@ import DataTable, { type Coluna } from '@/components/ui/DataTable';
 import { Campo, ConfirmDialog, FormModal } from '@/components/ui/Modal';
 import PeriodoFiltro, { periodoPadrao } from '@/components/ui/PeriodoFiltro';
 import { LinhasMensaisChart, RankingChart } from '@/components/charts/Charts';
+import DiarioMensalModal from '@/components/frota/DiarioMensalModal';
 import type { Diario, DiarioForm } from '@/types/frota';
 import { data, hojeISO, medida, moeda, numero, semVazios } from '@/utils/format';
 import { exportarXlsx } from '@/utils/xlsx';
@@ -41,6 +42,7 @@ export default function DiarioBordoPage() {
   const [modal, setModal] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [excluir, setExcluir] = useState<Diario | null>(null);
+  const [mensal, setMensal] = useState(false);
   const set = <K extends keyof DiarioForm>(k: K, v: DiarioForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   const veicSel = veiculos.dados?.find((v) => v.id === form.veiculoId);
   const un = veicSel?.unidade ?? 'km';
@@ -133,7 +135,14 @@ export default function DiarioBordoPage() {
           <h2 style={{ margin: 0 }}>Diário de Bordo</h2>
           <p>Saídas e retornos de veículos e máquinas, com motorista/operador, km/horímetro e abastecimento.</p>
         </div>
-        {podeFrota && <button className="btn btn--primario" onClick={() => abrir()}><Plus size={16} /> Nova saída</button>}
+        {podeFrota && (
+          <div className="acoes-cabecalho">
+            <button className="btn" onClick={() => setMensal(true)} title="Transcrever a folha mensal do diário (modelo Trans Jobes)">
+              <CalendarDays size={16} /> Lançamento mensal
+            </button>
+            <button className="btn btn--primario" onClick={() => abrir()}><Plus size={16} /> Nova saída</button>
+          </div>
+        )}
       </div>
 
       <div className="card filtros">
@@ -183,7 +192,8 @@ export default function DiarioBordoPage() {
           <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => exportarXlsx('diario-de-bordo', l.map((d) => ({
             'Data': d.data, 'Frota': d.frotaNumero, 'Equipamento': d.equipamento, 'Motorista/operador': d.motorista,
             'Medidor saída': d.medidorSaida, 'Medidor retorno': d.medidorRetorno, 'Rodado': d.rodado, 'Unidade': d.unidade,
-            'Litros': d.litros, 'Combustível (R$)': d.valorCombustivel, 'Destino': d.destino, 'Origem': d.origem,
+            'Litros': d.litros, 'Combustível (R$)': d.valorCombustivel, 'Descrição (local e serviço)': d.destino,
+            'Assinatura': d.assinatura, 'Origem': d.origem,
             'Observações': d.observacoes,
           })), { aba: 'Diário de bordo' })}>
             <Download size={16} /> Exportar Excel
@@ -235,7 +245,7 @@ export default function DiarioBordoPage() {
               : `Rodado: ${medida(form.medidorRetorno - form.medidorSaida, un)}`}
           </div>
         )}
-        <Campo label="Destino / obra" inteiro><input value={form.destino} onChange={(e) => set('destino', e.target.value)} /></Campo>
+        <Campo label="Descrição (local e serviço)" inteiro><input maxLength={255} value={form.destino} onChange={(e) => set('destino', e.target.value)} /></Campo>
         <Campo label="Litros abastecidos">
           <input type="number" min={0} step="0.01" value={form.litros} onChange={(e) => set('litros', e.target.value === '' ? '' : Number(e.target.value))} />
         </Campo>
@@ -244,6 +254,13 @@ export default function DiarioBordoPage() {
         </Campo>
         <Campo label="Observações" inteiro><textarea rows={2} value={form.observacoes} onChange={(e) => set('observacoes', e.target.value)} /></Campo>
       </FormModal>
+
+      {mensal && (
+        <DiarioMensalModal aberto={mensal} onFechar={() => setMensal(false)}
+          onSalvo={() => { lista.recarregar(); veiculos.recarregar(); }}
+          veiculos={veiculos.dados ?? []} funcionarios={funcs.dados ?? []}
+          veiculoInicial={veiculoId ? Number(veiculoId) : undefined} />
+      )}
 
       <ConfirmDialog aberto={!!excluir} onCancelar={() => setExcluir(null)} onConfirmar={confirmarExclusao}
         mensagem={<>Excluir o lançamento de <strong>{excluir && data(excluir.data)}</strong> da frota <strong>{excluir?.frotaNumero}</strong>?</>} />

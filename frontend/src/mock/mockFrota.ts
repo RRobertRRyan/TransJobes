@@ -16,7 +16,7 @@ interface EntregaM { veiculoId: number; mes: string; entregue: boolean }
 interface DiarioM {
   id: number; data: string; veiculoId: number; funcionarioId: number | null; motoristaNome: string | null;
   medidorSaida: number; medidorRetorno: number | null; destino: string | null; litros: number; valorCombustivel: number;
-  origem: 'DIARIO' | 'CONSOLIDADO'; observacoes: string | null;
+  origem: 'DIARIO' | 'CONSOLIDADO'; observacoes: string | null; assinatura?: string | null;
 }
 interface OrdemM {
   id: number; numero: number; dataAbertura: string; solicitante: string; descricao: string; veiculoId: number;
@@ -174,8 +174,88 @@ export function criarRotasFrota(ctx: Ctx) {
       id: base?.id ?? ++seq, data: b.data, veiculoId: v.id, funcionarioId: f?.id ?? null,
       motoristaNome: f ? f.nome : vazio(b.motoristaNome), medidorSaida: saida, medidorRetorno: ret, destino: vazio(b.destino),
       litros: num(b.litros) ?? 0, valorCombustivel: num(b.valorCombustivel) ?? 0, origem: base?.origem ?? 'DIARIO',
-      observacoes: vazio(b.observacoes),
+      observacoes: vazio(b.observacoes), assinatura: b.assinatura !== undefined ? vazio(b.assinatura) : base?.assinatura ?? null,
     };
+  }
+
+  // ---------------- diário mensal (= DiarioBordoService.mensal / salvarMensal)
+  const ultimoDia = (mes: string) => { const [a, m] = mes.split('-').map(Number); return new Date(a, m, 0).getDate(); };
+  const doMes = (vid: number, mes: string) => db.diarios.filter((d) => d.veiculoId === vid && d.data.startsWith(mes));
+  function diarioMensal(v: VeiculoM, mes: string) {
+    const todos = doMes(v.id, mes);
+    const diarios = todos.filter((d) => d.origem !== 'CONSOLIDADO').sort((a, b) => a.data.localeCompare(b.data) || a.id - b.id);
+    const freq = new Map<string, { n: number; d: DiarioM }>();
+    diarios.filter((d) => d.funcionarioId || d.motoristaNome).forEach((d) => {
+      const k = d.funcionarioId ? `f${d.funcionarioId}` : `n${d.motoristaNome}`;
+      const it = freq.get(k) ?? { n: 0, d }; it.n++; freq.set(k, it);
+    });
+    const ref = [...freq.values()].sort((a, b) => b.n - a.n)[0]?.d;
+    const ant = db.diarios.filter((d) => d.veiculoId === v.id && d.data < `${mes}-01`)
+      .sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id)[0];
+    return {
+      mes, veiculoId: v.id, frotaNumero: v.frotaNumero, equipamento: v.equipamento, modelo: v.modelo, placa: v.placa,
+      tipo: v.tipo, unidade: unidade(v.tipo), funcionarioId: ref?.funcionarioId ?? null,
+      motorista: ref ? diarioResp(ref).motorista : null,
+      medidorAnterior: ant ? ant.medidorRetorno ?? ant.medidorSaida : null,
+      lancamentos: diarios.map(diarioResp), consolidados: todos.length - diarios.length,
+    };
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const semConteudo = (l: any) => l.medidorSaida == null && l.medidorRetorno == null && !l.litros && !l.valorCombustivel
+    && !vazio(l.assinatura) && !vazio(l.descricao);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function salvarMensal(b: any) {
+    const mes = String(b.mes ?? '');
+    if (!/^\d{4}-\d{2}$/.test(mes)) throw regra('Mês inválido: use o formato yyyy-MM');
+    const hoje = ctx.hoje();
+    if (mes > hoje.slice(0, 7)) throw regra('Não é possível lançar o diário de um mês futuro');
+    const v = veic(Number(b.veiculoId)); if (!v) throw naoEncontrado('Veículo', b.veiculoId);
+    const f = b.funcionarioId ? ctx.funcionario(Number(b.funcionarioId)) : undefined;
+    if (b.funcionarioId && !f) throw naoEncontrado('Funcionário', b.funcionarioId);
+    const motorista = f ? f.nome : vazio(b.motoristaNome);
+    const existentes = new Map(doMes(v.id, mes).filter((d) => d.origem !== 'CONSOLIDADO').map((d) => [d.id, d]));
+    const un = unidade(v.tipo); const lim = v.tipo === 'VEICULO' ? 2000 : 24; const rot = un === 'km' ? 'km' : 'horímetro';
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const linhas: any[] = b.linhas ?? [];
+    const erros: Record<string, string> = {};
+    linhas.forEach((l, i) => {
+      let e: string | null = null;
+      const s = num(l.medidorSaida), r = num(l.medidorRetorno);
+      if (l.id != null && !existentes.has(l.id)) e = 'lançamento não pertence a esta frota/mês';
+      else if (semConteudo(l)) e = null;
+      else if (l.dia > ultimoDia(mes)) e = `não existe em ${mes.slice(5)}/${mes.slice(0, 4)}`;
+      else if (`${mes}-${String(l.dia).padStart(2, '0')}` > hoje) e = 'data futura';
+      else if (s == null) e = `informe a saída (${rot} inicial)`;
+      else if (l.id == null && !motorista) e = 'informe o motorista/operador no cabeçalho';
+      else if (r != null && r < s) e = `o ${rot} de chegada não pode ser menor que o de saída`;
+      else if (r != null && r - s > lim) e = `jornada de ${(r - s).toFixed(1)} ${un} em um único lançamento. Confira os valores (máx. ${lim} ${un}).`;
+      if (e) erros[`linha-${i}`] = `Dia ${l.dia}: ${e}`;
+    });
+    if (!v.ativo && linhas.some((l) => l.id == null && !semConteudo(l))) erros.veiculo = `Frota ${v.frotaNumero} está inativa`;
+    const msgs = Object.values(erros);
+    if (msgs.length) throw ctx.erro(422, msgs.length === 1 ? msgs[0] : `Confira ${msgs.length} linhas. ${msgs[0]}`, erros);
+    let criados = 0, atualizados = 0, excluidos = 0, gravou = false;
+    linhas.forEach((l) => {
+      if (semConteudo(l)) {
+        if (l.id != null) { db.diarios = db.diarios.filter((d) => d.id !== l.id); excluidos++; }
+        return;
+      }
+      const d: DiarioM = l.id != null ? existentes.get(l.id)! : {
+        id: ++seq, data: '', veiculoId: v.id, funcionarioId: null, motoristaNome: null, medidorSaida: 0, medidorRetorno: null,
+        destino: null, litros: 0, valorCombustivel: 0, origem: 'DIARIO', observacoes: null,
+      };
+      if (l.id == null) { db.diarios.push(d); criados++; } else atualizados++;
+      d.data = `${mes}-${String(l.dia).padStart(2, '0')}`;
+      if (motorista) { d.funcionarioId = f?.id ?? null; d.motoristaNome = motorista; }
+      d.medidorSaida = Number(l.medidorSaida); d.medidorRetorno = num(l.medidorRetorno);
+      d.litros = num(l.litros) ?? 0; d.valorCombustivel = num(l.valorCombustivel) ?? 0;
+      d.assinatura = vazio(l.assinatura); d.destino = vazio(l.descricao);
+      const med = d.medidorRetorno ?? d.medidorSaida;
+      if (v.medidorAtual == null || med > v.medidorAtual) v.medidorAtual = med;
+      gravou = true;
+    });
+    if (gravou) marcarDiario(v.id, mes, true);
+    return { criados, atualizados, excluidos, diario: diarioMensal(v, mes) };
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -244,6 +324,13 @@ export function criarRotasFrota(ctx: Ctx) {
       const emUso = p.get('emUso');
       return filtrarDiarios(p).filter((d) => !emUso || String(d.medidorRetorno == null) === emUso).map(diarioResp);
     }],
+    ['get', /^\/frota\/diarios\/mensal$/, (_m, p) => {
+      const v = veic(Number(p.get('veiculoId'))); if (!v) throw naoEncontrado('Veículo', p.get('veiculoId'));
+      const mes = p.get('mes') ?? '';
+      if (!/^\d{4}-\d{2}$/.test(mes)) throw regra('Mês inválido: use o formato yyyy-MM');
+      return diarioMensal(v, mes);
+    }],
+    ['put', /^\/frota\/diarios\/mensal$/, (_m, _p, b) => salvarMensal(b)],
     ['post', /^\/frota\/diarios$/, (_m, _p, b) => { const d = montarDiario(b); db.diarios.push(d); return diarioResp(d); }],
     ['put', /^\/frota\/diarios\/(\d+)$/, (m, _p, b) => {
       const atual = db.diarios.find((d) => d.id === +m[1]); if (!atual) throw naoEncontrado('Diário de bordo', m[1]);

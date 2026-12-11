@@ -26,4 +26,7 @@ public interface DiarioBordoRepository extends JpaRepository<DiarioBordo, Long> 
     boolean existsByVeiculoId(Long veiculoId);
 
     Optional<DiarioBordo> findFirstByVeiculoIdOrderByDataDescIdDesc(Long veiculoId);
+
+    /** Último lançamento da frota antes de uma data (sugere a saída do 1º dia do mês). */
+    Optional<DiarioBordo> findFirstByVeiculoIdAndDataBeforeOrderByDataDescIdDesc(Long veiculoId, LocalDate data);
 }

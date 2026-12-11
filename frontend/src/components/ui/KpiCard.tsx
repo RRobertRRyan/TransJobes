@@ -8,7 +8,8 @@ interface Props {
   valor: ReactNode;
   icone: LucideIcon;
   rodape?: ReactNode;
-  cor?: string; // variável CSS, ex.: 'var(--danger)'
+  /** Sem efeito visual: os KPIs são neutros (mantido para não mexer nas páginas que o passam). */
+  cor?: string;
   /** Rota que lista os itens do indicador: o card vira link, com o rótulo da ação no rodapé. */
   para?: string;
   acao?: string;

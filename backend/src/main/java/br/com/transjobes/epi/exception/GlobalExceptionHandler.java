@@ -40,7 +40,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(RegraNegocioException.class)
     public ResponseEntity<Erro> regra(RegraNegocioException ex) {
-        return resposta(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(), null);
+        return resposta(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(), ex.getCampos());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -21,7 +21,7 @@ import java.util.Map;
 /**
  * API do módulo de Gestão de Frotas.
  *  /api/frota/veiculos   – cadastro de veículos e máquinas, revisões e grade de diários
- *  /api/frota/diarios    – diário de bordo (saídas/retornos e abastecimento)
+ *  /api/frota/diarios    – diário de bordo (saídas/retornos e abastecimento; /mensal = grade do mês em lote)
  *  /api/frota/ordens     – ordens de serviço
  *  /api/frota/dashboard  – indicadores de frota & OS
  */
@@ -80,6 +80,18 @@ public class FrotaController {
             @RequestParam(required = false) TipoVeiculo tipo,
             @RequestParam(required = false) Boolean emUso) {
         return diarios.listar(inicio, fim, veiculoId, tipo, emUso);
+    }
+
+    /** Grade mensal (modelo Trans Jobes) de uma frota. */
+    @GetMapping("/diarios/mensal")
+    public DiarioMensal diarioMensal(@RequestParam Long veiculoId, @RequestParam String mes) {
+        return diarios.mensal(veiculoId, mes);
+    }
+
+    /** Grava a grade mensal de uma vez (tudo ou nada). */
+    @PutMapping("/diarios/mensal")
+    public ResultadoDiarioMensal salvarDiarioMensal(@Valid @RequestBody DiarioMensalRequest req) {
+        return diarios.salvarMensal(req);
     }
 
     @PostMapping("/diarios")

@@ -65,7 +65,55 @@ export interface Diario {
   origem: 'DIARIO' | 'CONSOLIDADO';
   emUso: boolean;
   observacoes: string | null;
+  assinatura: string | null;
 }
+
+/** Diário mensal de uma frota (grade do modelo Trans Jobes). */
+export interface DiarioMensal {
+  mes: string;
+  veiculoId: number;
+  frotaNumero: string;
+  equipamento: string;
+  modelo: string | null;
+  placa: string | null;
+  tipo: TipoVeiculo;
+  unidade: 'km' | 'h';
+  funcionarioId: number | null;
+  motorista: string | null;
+  /** último km/horímetro antes do mês: sugere a saída do dia 1 */
+  medidorAnterior: number | null;
+  lancamentos: Diario[];
+  /** resumos mensais migrados da planilha (não editáveis na grade) */
+  consolidados: number;
+}
+
+/** Linha enviada na gravação em lote. id + sem conteúdo = excluir o lançamento. */
+export interface DiarioMensalLinha {
+  id: number | null;
+  dia: number;
+  medidorSaida: number | null;
+  medidorRetorno: number | null;
+  litros: number | null;
+  valorCombustivel: number | null;
+  assinatura: string | null;
+  descricao: string | null;
+}
+
+export interface DiarioMensalRequest {
+  veiculoId: number;
+  mes: string;
+  funcionarioId: number | null;
+  motoristaNome: string | null;
+  linhas: DiarioMensalLinha[];
+}
+
+export interface ResultadoDiarioMensal {
+  criados: number;
+  atualizados: number;
+  excluidos: number;
+  diario: DiarioMensal;
+}
+
 export interface DiarioForm {
   data: string;
   veiculoId: number | '';
