@@ -68,6 +68,17 @@ class FuncaoBaseTest {
     }
 
     @Test
+    void acentosCorrompidosSaoConsertados() {
+        // dupla e simples conversão UTF-8 -> Windows-1252
+        assertThat(FuncaoBase.de("NÃƒÂ£o informado").nome()).isEqualTo(FuncaoBase.NAO_INFORMADO);
+        assertThat(FuncaoBase.de("Operador de MÃƒÂ¡quinas PL").chave()).isEqualTo(FuncaoBase.chave("Operador de Máquinas"));
+        assertThat(FuncaoBase.semNivel("Operador de MÃ¡quinas SR")).isEqualTo("Operador de Máquinas");
+        // texto já correto ou que só parece corrompido fica como está
+        assertThat(FuncaoBase.consertarAcentos("Operador de Máquinas")).isEqualTo("Operador de Máquinas");
+        assertThat(FuncaoBase.consertarAcentos("Ã")).isEqualTo("Ã");
+    }
+
+    @Test
     void cargosSoComNivelNaoSeMisturam() {
         assertThat(FuncaoBase.chave("Sênior")).isNotEqualTo(FuncaoBase.chave("JR"));
     }

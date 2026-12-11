@@ -1,5 +1,11 @@
 package br.com.transjobes.epi.service;
 
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -54,6 +60,10 @@ public final class FuncaoBase {
     private static final Pattern SEPARADOR_NAS_PONTAS = Pattern.compile("^[\\s\\-–—/+&,.]+|[\\s\\-–—/+&,.]+$");
     private static final Pattern NAO_ALFANUMERICO = Pattern.compile("[^\\p{L}\\p{N}]+");
     private static final Pattern NAO_ASCII = Pattern.compile("[^\\x00-\\x7F]");
+    /** "Ã" ou "Â" seguidos de um caractere que o Windows-1252 usa para bytes de continuação do UTF-8. */
+    private static final Pattern MOJIBAKE = Pattern.compile(
+            "[ÃÂ][\\u0080-\\u00BF\\u0152\\u0153\\u0160\\u0161\\u0178\\u017D\\u017E\\u0192\\u02C6\\u02DC\\u2013-\\u2122]");
+    private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
 
     private FuncaoBase() {
     }
@@ -134,6 +144,26 @@ public final class FuncaoBase {
     }
 
     private static String limpar(String s) {
-        return s == null ? "" : ESPACOS.matcher(s).replaceAll(" ").trim();
+        return s == null ? "" : ESPACOS.matcher(consertarAcentos(s)).replaceAll(" ").trim();
+    }
+
+    /**
+     * Desfaz acentos corrompidos por dupla conversão de codificação ("NÃ£o" ou "NÃƒÂ£o" -> "Não"): o texto UTF-8
+     * foi lido como Windows-1252 uma ou mais vezes. Só troca quando a reconversão é UTF-8 válido.
+     */
+    static String consertarAcentos(String s) {
+        String atual = s;
+        for (int i = 0; i < 3 && MOJIBAKE.matcher(atual).find(); i++) {
+            try {
+                ByteBuffer bytes = WINDOWS_1252.newEncoder()
+                        .onUnmappableCharacter(CodingErrorAction.REPORT).encode(CharBuffer.wrap(atual));
+                atual = StandardCharsets.UTF_8.newDecoder()
+                        .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+                        .decode(bytes).toString();
+            } catch (CharacterCodingException e) {
+                break;
+            }
+        }
+        return atual;
     }
 }
