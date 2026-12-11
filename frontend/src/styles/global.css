@@ -1042,9 +1042,16 @@ ul.alertas { container-type: inline-size; }
 .menu-exportar .menu { min-width: 230px; }
 .menu-exportar .menu button span { display: flex; flex-direction: column; line-height: 1.25; }
 .menu-exportar .menu button small { color: var(--muted); font-size: 11.5px; }
+/* a animação de entrada (.conteudo > *) deixa um transform em cada bloco, e cada um vira uma camada própria:
+   sem isto o menu "Exportar" fica por baixo dos cards de KPI, que vêm depois no HTML */
+.filtros--visao { position: relative; z-index: 10; }
 .filtros--visao .menu-exportar { margin-left: auto; align-self: flex-end; }
 .filtros--visao .menu-exportar + .frescor { margin-left: 0; }
-@media (max-width: 760px) { .filtros--visao .menu-exportar { margin-left: 0; } }
+@media (max-width: 760px) {
+  .filtros--visao .menu-exportar { margin-left: 0; }
+  /* no celular o botão fica à esquerda: o menu abre a partir da borda esquerda dele, sem sair da tela */
+  .filtros--visao .menu-exportar .menu { right: auto; left: 0; }
+}
 
 /* relatório impresso / PDF: layout fixo (A4 deitado), tema claro, sem menu, filtros e botões */
 .cabecalho-impressao { display: none; }
