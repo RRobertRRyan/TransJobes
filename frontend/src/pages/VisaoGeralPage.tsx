@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BadgeCheck, CalendarClock, DollarSign, ExternalLink, FilterX, PackageCheck, PackagePlus, PackageX, RefreshCw,
-  ShieldAlert, ShieldX, TriangleAlert, Users, Warehouse, X,
+  BadgeCheck, CalendarClock, DollarSign, ExternalLink, FilterX, LineChart, PackageCheck, PackagePlus, PackageX, RefreshCw,
+  ShieldAlert, ShieldX, Table2, TriangleAlert, Users, Warehouse, X,
 } from 'lucide-react';
 import { dashboardApi, funcionarioApi } from '@/api/services';
 import { useCarregar } from '@/hooks/useCarregar';
@@ -12,6 +12,7 @@ import Card from '@/components/ui/Card';
 import { Campo } from '@/components/ui/Modal';
 import PeriodoFiltro, { ATALHOS, atalhoAtivo, periodoPadrao, type Atalho, type Periodo } from '@/components/ui/PeriodoFiltro';
 import { DonutChart, RankingLista, TendenciaChart, percentual } from '@/components/charts/Charts';
+import GavetaMovimentosMes from '@/components/dashboard/GavetaMovimentosMes';
 import { CATEGORIAS, EQUIPES, type Alerta, type DashVisaoGeral, type SeveridadeAlerta } from '@/types';
 import { data, hojeISO, moeda, numero } from '@/utils/format';
 
@@ -52,6 +53,24 @@ function useFiltrosSalvos() {
   return [filtros, setFiltros] as const;
 }
 
+/** Preferências do cartão de tendência (comparar com o período anterior, gráfico ou tabela). */
+const CHAVE_TENDENCIA = 'transjobes.visaoGeral.tendencia';
+interface PrefTendencia { comparar: boolean; visao: 'grafico' | 'tabela' }
+function usePrefTendencia() {
+  const [pref, setPref] = useState<PrefTendencia>(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem(CHAVE_TENDENCIA) ?? 'null') as Partial<PrefTendencia> | null;
+      return { comparar: s?.comparar === true, visao: s?.visao === 'tabela' ? 'tabela' : 'grafico' };
+    } catch {
+      return { comparar: false, visao: 'grafico' };
+    }
+  });
+  useEffect(() => { localStorage.setItem(CHAVE_TENDENCIA, JSON.stringify(pref)); }, [pref]);
+  return [pref, (p: Partial<PrefTendencia>) => setPref((v) => ({ ...v, ...p }))] as const;
+}
+
+const semAcentoChave = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
 /** "agora há pouco", "há 3 min", "às 14:05" — atualiza sozinho a cada 30 s. */
 function useFrescor(momento: Date | null) {
   const [, tic] = useState(0);
@@ -88,6 +107,16 @@ export default function VisaoGeralPage() {
     if (setor && !porChave.has(setor.toLocaleLowerCase('pt-BR'))) porChave.set(setor.toLocaleLowerCase('pt-BR'), setor);
     return [...porChave.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [funcs.dados, setor]);
+
+  // ids dos funcionários da equipe filtrada (mesma comparação do backend: sem caixa/acentos/pontuação)
+  const daEquipe = useMemo(() => {
+    if (!setor) return null;
+    const alvo = semAcentoChave(setor);
+    return new Set((funcs.dados ?? []).filter((f) => f.setor && semAcentoChave(f.setor) === alvo).map((f) => f.id));
+  }, [funcs.dados, setor]);
+
+  const [pref, mudarPref] = usePrefTendencia();
+  const [mesAberto, setMesAberto] = useState<string | null>(null);
 
   const mudar = (parcial: Partial<FiltrosVisaoGeral>) => setFiltros((f) => ({ ...f, ...parcial }));
   const limparFiltros = () => mudar({ categoria: '', setor: '' });
@@ -177,11 +206,31 @@ export default function VisaoGeralPage() {
             </div>
           ) : (
             <div className="grade-2">
-              <Card titulo="Tendência mensal" subtitulo={setor ? `Entregas da equipe (R$)` : 'Valor das saídas, entradas e baixas (R$)'}>
-                <TendenciaChart dados={d.tendencia} inicio={periodo.inicio} fim={periodo.fim} />
+              <Card titulo="Tendência mensal"
+                subtitulo={`${setor ? 'Entregas da equipe (R$)' : 'Valor das saídas, entradas e baixas (R$)'} · clique num mês para detalhar`}
+                acoes={(
+                  <div className="cartao-acoes">
+                    <label className="interruptor">
+                      <input type="checkbox" checked={pref.comparar} onChange={(e) => mudarPref({ comparar: e.target.checked })} />
+                      <span>Comparar com período anterior</span>
+                    </label>
+                    <div className="alternador" role="group" aria-label="Exibir a tendência como">
+                      <button type="button" aria-pressed={pref.visao === 'grafico'} onClick={() => mudarPref({ visao: 'grafico' })} title="Gráfico">
+                        <LineChart size={14} /> <span>Gráfico</span>
+                      </button>
+                      <button type="button" aria-pressed={pref.visao === 'tabela'} onClick={() => mudarPref({ visao: 'tabela' })} title="Tabela">
+                        <Table2 size={14} /> <span>Tabela</span>
+                      </button>
+                    </div>
+                  </div>
+                )}>
+                <TendenciaChart dados={d.tendencia} inicio={periodo.inicio} fim={periodo.fim}
+                  anterior={d.tendenciaAnterior} comparar={pref.comparar} visao={pref.visao} onMesClick={setMesAberto} />
               </Card>
-              <Card titulo="Custo por categoria" subtitulo={categoria ? `Entregas no período · ${categoria}` : 'Entregas no período'}>
-                <DonutChart dados={d.custoPorCategoria} rotuloTotal="Total entregue" />
+              <Card titulo="Custo por categoria"
+                subtitulo={categoria ? `Entregas no período · filtrando por ${categoria}` : 'Entregas no período · clique para filtrar'}>
+                <DonutChart dados={d.custoPorCategoria} rotuloTotal="Total entregue" anterior={d.custoPorCategoriaAnterior}
+                  selecionado={categoria || null} onSelecionar={(c) => mudar({ categoria: c ?? '' })} />
               </Card>
             </div>
           )}
@@ -200,6 +249,8 @@ export default function VisaoGeralPage() {
           </div>
         </div>
       )}
+      <GavetaMovimentosMes mes={mesAberto} periodo={periodo} categoria={categoria} equipe={setor} daEquipe={daEquipe}
+        onFechar={() => setMesAberto(null)} />
     </>
   );
 }

@@ -24,7 +24,13 @@ public final class DashboardDTO {
     public record Alerta(String tipo, String mensagem, String referencia, Long epiId, String descricao,
                          String severidade, Integer saldo, Integer minimo, String ca, LocalDate validadeCa) {}
 
-    /** Visão Geral – Resumo Executivo: 6 KPIs + tendência. */
+    /**
+     * Visão Geral – Resumo Executivo: 6 KPIs + tendência.
+     * {@code tendenciaAnterior}: os mesmos meses do período anterior (mês i ↔ mês i da tendência);
+     * {@code custoPorCategoriaAnterior}: entregas por categoria no período anterior de mesmo nº de dias
+     * (a mesma base de {@code variacaoCustoPct}). As duas listas por categoria ignoram o filtro de categoria
+     * (a rosca é quem o aplica) e respeitam o de equipe.
+     */
     public record VisaoGeral(
             BigDecimal valorEmEstoque,
             BigDecimal custoSaidasPeriodo,
@@ -36,7 +42,9 @@ public final class DashboardDTO {
             List<SerieMensal> tendencia,
             List<ItemRanking> topEpis,
             List<ItemRanking> custoPorCategoria,
-            List<Alerta> alertas) {}
+            List<Alerta> alertas,
+            List<SerieMensal> tendenciaAnterior,
+            List<ItemRanking> custoPorCategoriaAnterior) {}
 
     public record Estoque(
             long totalItens,

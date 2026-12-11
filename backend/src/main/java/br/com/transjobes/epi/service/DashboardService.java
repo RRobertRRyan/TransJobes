@@ -60,6 +60,20 @@ public class DashboardService {
 
         List<Alerta> alertas = alertas(epis, LocalDate.now(), limiteCa);
 
+        // tendência do período anterior para comparação: os mesmos meses deslocados pelo nº de meses
+        // do período (mês i do atual ↔ mês i do anterior), todos os tipos, mesmos filtros
+        long meses = ChronoUnit.MONTHS.between(YearMonth.from(p[0]), YearMonth.from(p[1])) + 1;
+        LocalDate a0 = p[0].minusMonths(meses), a1 = p[1].minusMonths(meses);
+        var movsAnteriores = daEquipe(movService.buscarEntidades(
+                new MovimentacaoFiltro(a0, a1, null, null, null, cat, null)), equipe);
+
+        // a rosca de categorias é quem aplica o filtro de categoria: ela não se filtra (filtro cruzado),
+        // para continuar mostrando todas as categorias com a escolhida em destaque
+        var entregasRosca = cat == null ? entregas : daEquipe(movService.buscarEntidades(
+                new MovimentacaoFiltro(p[0], p[1], SAIDAS, null, null, null, null)), equipe);
+        var anterioresRosca = cat == null ? anteriores : daEquipe(movService.buscarEntidades(
+                new MovimentacaoFiltro(p[0].minusDays(dias), p[0].minusDays(1), SAIDAS, null, null, null, null)), equipe);
+
         return new VisaoGeral(
                 valorEmEstoque(epis),
                 custo,
@@ -70,8 +84,10 @@ public class DashboardService {
                 epis.stream().filter(e -> e.getValidadeCa() != null && e.getValidadeCa().isBefore(limiteCa)).count(),
                 serieMensal(movs, p[0], p[1]),
                 ranking(entregas, m -> m.getEpi().getId(), m -> m.getEpi().getDescricao(), 5),
-                ranking(entregas, m -> null, m -> m.getEpi().getCategoria(), 10),
-                alertas);
+                ranking(entregasRosca, m -> null, m -> m.getEpi().getCategoria(), 10),
+                alertas,
+                serieMensal(movsAnteriores, a0, a1),
+                ranking(anterioresRosca, m -> null, m -> m.getEpi().getCategoria(), Integer.MAX_VALUE));
     }
 
     /** Só movimentações de funcionários da equipe (comparação sem caixa/acentos); sem equipe, todas. */

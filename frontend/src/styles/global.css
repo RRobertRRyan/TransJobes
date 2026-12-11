@@ -961,3 +961,68 @@ ul.alertas { container-type: inline-size; }
 @keyframes esqueleto { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .esqueleto { animation: none; } }
 @media (max-width: 760px) { .filtros--visao .frescor { margin-left: 0; } }
+
+/* ---------------- Visão Geral · bloco 2 (filtro cruzado, comparação, detalhe do mês) ---------------- */
+.cartao-acoes { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.interruptor { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text); cursor: pointer; user-select: none; }
+.interruptor input { width: 15px; height: 15px; accent-color: var(--brand); margin: 0; cursor: pointer; }
+.alternador { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.alternador button { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 5px 10px; font: inherit;
+  font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.alternador button + button { border-left: 1px solid var(--border); }
+.alternador button[aria-pressed='true'] { background: var(--surface-2); color: var(--text); font-weight: 650; }
+.alternador button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+@media (max-width: 520px) { .alternador button span { display: none; } }
+
+.variacao { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tooltip-grafico--rico { min-width: 220px; max-width: 300px; }
+.tooltip-grafico--rico .tooltip-grafico__linha { grid-template-columns: 16px 1fr auto auto; }
+.tooltip-grafico__marca--pontilhada { border-top-style: dotted; }
+.tooltip-grafico__ponto { width: 10px; height: 10px; border-radius: 50%; }
+.tooltip-grafico__nota--rodape { margin: 2px 0 0; }
+.tooltip-grafico__bloco { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 4px; }
+.tooltip-grafico__acao { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 5px; color: var(--muted); font-size: 11px; }
+.grafico-clicavel .recharts-wrapper { cursor: pointer; }
+
+.rosca--clicavel .recharts-pie-sector { cursor: pointer; }
+.rosca__filtrar { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (hover: hover) { .rosca__filtrar:hover { text-decoration: underline; } }
+.rosca__filtrar:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
+.rosca__legenda > li.selecionado { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--text); }
+.rosca__legenda > li.selecionado .rosca__nome { font-weight: 650; }
+.rosca__legenda > li.esmaecido { opacity: .6; }
+.rosca__grupo li.selecionado { font-weight: 650; }
+
+.link-botao { background: none; border: 0; padding: 0; font: inherit; color: var(--text); text-decoration: underline;
+  text-underline-offset: 2px; cursor: pointer; }
+.link-botao:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 3px; }
+.tabela-tendencia th[scope='row'] { text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--text); background: none; cursor: default; }
+.tabela-tendencia thead th { cursor: default; }
+.tabela-tendencia tfoot th, .tabela-tendencia tfoot td { border-bottom: 0; border-top: 1px solid var(--border); }
+.tabela-tendencia__parcial { margin-left: 6px; font-size: 10.5px; color: var(--muted); font-weight: 500; }
+.card__corpo > .tabela-tendencia { margin: 0 -18px; }
+
+/* painel lateral (gaveta) — reaproveita o Modal */
+.modal.modal--gaveta { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100%); height: 100vh; height: 100dvh; max-height: none;
+  border-radius: 0; animation: gaveta .22s var(--ease) both; }
+@keyframes gaveta { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .modal.modal--gaveta { animation: none; } }
+.gaveta-mes { display: flex; flex-direction: column; gap: 14px; }
+.gaveta-mes__contexto { margin: -6px 0 0; color: var(--muted); font-size: 12.5px; }
+.gaveta-mes__ferramentas { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.gaveta-mes__busca { flex: 1 1 240px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px;
+  padding: 0 10px; background: var(--surface); color: var(--muted); }
+.gaveta-mes__busca:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.gaveta-mes__busca input { border: 0; outline: 0; box-shadow: none; background: transparent; padding: 9px 0; flex: 1; min-width: 0; font: inherit; color: var(--text); }
+.gaveta-mes__totais { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.gaveta-mes__totais div { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.gaveta-mes__totais dt { font-size: 11px; color: var(--muted); }
+.gaveta-mes__totais dd { margin: 2px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .gaveta-mes__totais { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gaveta-mes__subtitulo { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
+.gaveta-mes__tabela th { cursor: default; }
+.gaveta-mes__tabela td, .gaveta-mes__tabela th { padding: 8px 10px; }
+.gaveta-mes__quebra { white-space: normal; min-width: 140px; }
+.gaveta-mes__quebra small { display: block; color: var(--muted); font-size: 11.5px; }
+.pilha-curta { display: flex; flex-direction: column; gap: 8px; }

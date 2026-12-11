@@ -163,8 +163,13 @@ export interface DashVisaoGeral {
   casVencendo90Dias: number;
   tendencia: SerieMensal[];
   topEpis: ItemRanking[];
+  /** Ignora o filtro de categoria (a rosca é quem o aplica); respeita a equipe. */
   custoPorCategoria: ItemRanking[];
   alertas: Alerta[];
+  /** Mesmos meses do período anterior: o mês i aqui corresponde ao mês i de `tendencia`. */
+  tendenciaAnterior?: SerieMensal[];
+  /** Entregas por categoria no período anterior de mesmo nº de dias (base de `variacaoCustoPct`). */
+  custoPorCategoriaAnterior?: ItemRanking[];
 }
 export interface DashEstoque {
   totalItens: number;

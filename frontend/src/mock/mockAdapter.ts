@@ -98,6 +98,13 @@ const loc = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const hoje = () => loc(new Date());
 const somarDias = (iso: string, dias: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + dias); return loc(d); };
+/** Soma meses como o LocalDate.plusMonths do Java: o dia é limitado ao último dia do mês de destino. */
+const somarMeses = (iso: string, meses: number) => {
+  const [a, m, d] = iso.split('-').map(Number);
+  const alvo = new Date(a, m - 1 + meses, 1);
+  const ultimo = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+  return loc(new Date(alvo.getFullYear(), alvo.getMonth(), Math.min(d, ultimo)));
+};
 const vazio = (s: unknown) => (s == null || String(s).trim() === '' ? null : String(s).trim());
 const total = (m: MovM) => m.quantidade * m.valorUnitario;
 const soma = (l: MovM[]) => l.reduce((s, m) => s + total(m), 0);
@@ -398,8 +405,15 @@ const rotas: [string, RegExp, Handler][] = [
     const movs = daEquipe(filtrar({ inicio, fim, categoria }));
     const entregas = movs.filter((m) => m.tipo === 'ENTREGA');
     const dias = Math.round((new Date(fim).getTime() - new Date(inicio).getTime()) / 864e5) + 1;
-    const anterior = soma(daEquipe(filtrar({ inicio: somarDias(inicio, -dias), fim: somarDias(inicio, -1), tipos: ['ENTREGA'], categoria })));
+    const antIni = somarDias(inicio, -dias), antFim = somarDias(inicio, -1);
+    const anterior = soma(daEquipe(filtrar({ inicio: antIni, fim: antFim, tipos: ['ENTREGA'], categoria })));
     const custo = soma(entregas);
+    // tendência anterior: mesmos meses deslocados pelo nº de meses do período (= DashboardService)
+    const meses = (Number(fim.slice(0, 4)) - Number(inicio.slice(0, 4))) * 12 + Number(fim.slice(5, 7)) - Number(inicio.slice(5, 7)) + 1;
+    const a0 = somarMeses(inicio, -meses), a1 = somarMeses(fim, -meses);
+    // a rosca não se filtra pela categoria (é ela quem aplica o filtro)
+    const entregasRosca = categoria ? daEquipe(filtrar({ inicio, fim, tipos: ['ENTREGA'] })) : entregas;
+    const anterioresRosca = daEquipe(filtrar({ inicio: antIni, fim: antFim, tipos: ['ENTREGA'] }));
     const epis = db.epis.filter((e) => e.ativo && (!categoria || e.categoria === categoria));
     const limite = somarDias(hoje(), 90);
     const caAlerta = epis.filter((e) => e.validadeCa && e.validadeCa < limite);
@@ -413,8 +427,10 @@ const rotas: [string, RegExp, Handler][] = [
       casVencendo90Dias: caAlerta.length,
       tendencia: serieMensal(movs, inicio, fim),
       topEpis: ranking(entregas, (m) => epi(m.epiId)?.descricao, (m) => m.epiId, 5),
-      custoPorCategoria: ranking(entregas, (m) => epi(m.epiId)?.categoria),
+      custoPorCategoria: ranking(entregasRosca, (m) => epi(m.epiId)?.categoria),
       alertas: alertas(epis),
+      tendenciaAnterior: serieMensal(daEquipe(filtrar({ inicio: a0, fim: a1, categoria })), a0, a1),
+      custoPorCategoriaAnterior: ranking(anterioresRosca, (m) => epi(m.epiId)?.categoria, () => null, 1000),
     };
   }],
   ['get', /^\/dashboard\/estoque$/, (_m, p) => {
