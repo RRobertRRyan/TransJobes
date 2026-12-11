@@ -60,6 +60,12 @@ public class PlanilhaController {
         return importacao.importar(modelo(modulo, true), arquivo);
     }
 
+    /** Confere o arquivo como a importação faria, sem gravar nada. */
+    @PostMapping(value = "/{modulo}/validar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public PlanilhaDTO.ResultadoValidacao validar(@PathVariable String modulo, @RequestPart("arquivo") MultipartFile arquivo) {
+        return importacao.validar(modelo(modulo, true), arquivo);
+    }
+
     @GetMapping("/estoque/exportar")
     public ResponseEntity<byte[]> exportarEstoque(@RequestParam(required = false) String busca,
                                                   @RequestParam(required = false) String categoria,

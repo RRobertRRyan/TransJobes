@@ -25,6 +25,19 @@ public final class PlanilhaDTO {
             List<ErroLinha> erros,
             List<String> avisos) {}
 
+    /**
+     * Conferência antes de importar (nada é gravado): quantas linhas serão criadas/atualizadas e quais têm erro.
+     * Problemas no arquivo todo (coluna obrigatória faltando, vazio, acima do limite) voltam como 422.
+     */
+    public record ResultadoValidacao(
+            String modulo,
+            int totalLinhas,
+            int validas,
+            int novas,
+            int atualizacoes,
+            List<ErroLinha> erros,
+            List<String> avisos) {}
+
     /** Encarregado (para o filtro do relatório de saídas). */
     public record EncarregadoResumo(Long id, String nome, String setor) {}
 }

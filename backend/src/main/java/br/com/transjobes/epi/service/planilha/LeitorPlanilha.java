@@ -256,7 +256,7 @@ public final class LeitorPlanilha {
         List<String> falta = faltando(modelo, mapa);
         if (!falta.isEmpty())
             throw new RegraNegocioException("Colunas obrigatórias não encontradas no cabeçalho: " + String.join(", ", falta)
-                    + ". Use a planilha modelo.");
+                    + ". Use a planilha modelo.", Map.of("colunasFaltando", String.join("|", falta)));
         Set<Integer> usadas = new HashSet<>(mapa.values());
         List<String> ignoradas = new ArrayList<>();
         for (int i = 1; i < cab.size(); i++) {

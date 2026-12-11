@@ -5,6 +5,7 @@ import br.com.transjobes.epi.dto.FuncionarioDTO;
 import br.com.transjobes.epi.dto.MovimentacaoDTO;
 import br.com.transjobes.epi.dto.PlanilhaDTO.ErroLinha;
 import br.com.transjobes.epi.dto.PlanilhaDTO.ResultadoImportacao;
+import br.com.transjobes.epi.dto.PlanilhaDTO.ResultadoValidacao;
 import br.com.transjobes.epi.exception.RecursoNaoEncontradoException;
 import br.com.transjobes.epi.exception.RegraNegocioException;
 import br.com.transjobes.epi.model.Epi;
@@ -35,6 +36,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Importação de planilhas dos três pontos: estoque (itens), colaboradores e entradas de estoque.
@@ -81,7 +83,12 @@ public class ImportacaoPlanilhaService {
     }
 
     /** Linha validada, pronta para gravar. {@code gravar} devolve true quando cria e false quando atualiza. */
-    private record Pendente(int linha, Supplier<Boolean> gravar) {}
+    /** Linha válida pronta para gravar. {@code novo}: cria (true) ou atualiza (false) um registro. */
+    private record Pendente(int linha, boolean novo, Supplier<Boolean> gravar) {}
+
+    /** Resultado da leitura + validação (fase 1), comum à conferência e à importação. */
+    private record Analise(LeitorPlanilha.Conteudo conteudo, List<ErroLinha> erros, List<Pendente> pendentes,
+                           List<String> avisos) {}
 
     private static final class FalhaGravacao extends RuntimeException {
         final int linha;
@@ -89,29 +96,63 @@ public class ImportacaoPlanilhaService {
     }
 
     public ResultadoImportacao importar(ModeloPlanilha modelo, MultipartFile arquivo) {
+        return importar(modelo, arquivo.getOriginalFilename(), bytes(arquivo));
+    }
+
+    /** Conferência antes de importar: lê e valida como a importação, mas não grava nada. */
+    public ResultadoValidacao validar(ModeloPlanilha modelo, MultipartFile arquivo) {
+        return validar(modelo, arquivo.getOriginalFilename(), bytes(arquivo));
+    }
+
+    public ResultadoValidacao validar(ModeloPlanilha modelo, String nomeArquivo, byte[] bytes) {
+        Analise a = analisar(modelo, nomeArquivo, bytes);
+        int novas = (int) a.pendentes().stream().filter(Pendente::novo).count();
+        return new ResultadoValidacao(modelo.slug(), a.conteudo().linhas().size(), a.pendentes().size(),
+                novas, a.pendentes().size() - novas, a.erros(), a.avisos());
+    }
+
+    private byte[] bytes(MultipartFile arquivo) {
         if (arquivo == null || arquivo.isEmpty()) throw new RegraNegocioException("Selecione o arquivo da planilha.");
         if (arquivo.getSize() > maxBytes)
             throw new RegraNegocioException("Arquivo maior que o limite de " + (maxBytes / (1024 * 1024)) + " MB.");
-        byte[] bytes;
         try {
-            bytes = arquivo.getBytes();
+            return arquivo.getBytes();
         } catch (IOException e) {
             throw new RegraNegocioException("Não foi possível ler o arquivo enviado.");
         }
-        return importar(modelo, arquivo.getOriginalFilename(), bytes);
     }
 
-    public ResultadoImportacao importar(ModeloPlanilha modelo, String nomeArquivo, byte[] bytes) {
+    private Analise analisar(ModeloPlanilha modelo, String nomeArquivo, byte[] bytes) {
         LeitorPlanilha.Conteudo conteudo = LeitorPlanilha.ler(modelo, nomeArquivo, bytes, maxBytes, maxLinhas);
         List<ErroLinha> erros = new ArrayList<>();
         List<Pendente> pendentes = new ArrayList<>();
         int[] neutralizados = {0};
+        Map<String, Integer> equipesSemEncarregado = new LinkedHashMap<>();
 
         switch (modelo) {
             case ESTOQUE -> validarEstoque(conteudo.linhas(), erros, pendentes, neutralizados);
-            case COLABORADORES -> validarColaboradores(conteudo.linhas(), erros, pendentes, neutralizados);
+            case COLABORADORES -> validarColaboradores(conteudo.linhas(), erros, pendentes, neutralizados, equipesSemEncarregado);
             case ENTRADAS -> validarEntradas(conteudo.linhas(), erros, pendentes, neutralizados);
         }
+
+        erros.sort(Comparator.comparingInt(ErroLinha::linha));
+        List<String> avisos = new ArrayList<>();
+        if (neutralizados[0] > 0)
+            avisos.add(neutralizados[0] + " valor(es) de texto começavam com =, +, - ou @ e tiveram esses caracteres removidos (proteção contra fórmulas maliciosas).");
+        if (!conteudo.colunasIgnoradas().isEmpty())
+            avisos.add("Colunas ignoradas (não fazem parte do modelo): " + String.join(", ", conteudo.colunasIgnoradas()) + ".");
+        if (!equipesSemEncarregado.isEmpty()) {
+            int total = equipesSemEncarregado.values().stream().mapToInt(Integer::intValue).sum();
+            avisos.add(total + " colaborador(es) com equipe que não corresponde a nenhum encarregado e não aparecerão para "
+                    + "encarregados: " + equipesSemEncarregado.entrySet().stream()
+                        .map(e -> "\"" + e.getKey() + "\" (" + e.getValue() + ")").collect(Collectors.joining(", ")) + ".");
+        }
+        return new Analise(conteudo, erros, pendentes, avisos);
+    }
+
+    public ResultadoImportacao importar(ModeloPlanilha modelo, String nomeArquivo, byte[] bytes) {
+        Analise a = analisar(modelo, nomeArquivo, bytes);
+        List<Pendente> pendentes = a.pendentes();
 
         int[] criadas = {0}, atualizadas = {0};
         if (!pendentes.isEmpty()) {
@@ -135,19 +176,12 @@ public class ImportacaoPlanilhaService {
             }
         }
 
-        erros.sort(Comparator.comparingInt(ErroLinha::linha));
-        List<String> avisos = new ArrayList<>();
-        if (neutralizados[0] > 0)
-            avisos.add(neutralizados[0] + " valor(es) de texto começavam com =, +, - ou @ e tiveram esses caracteres removidos (proteção contra fórmulas maliciosas).");
-        if (!conteudo.colunasIgnoradas().isEmpty())
-            avisos.add("Colunas ignoradas (não fazem parte do modelo): " + String.join(", ", conteudo.colunasIgnoradas()) + ".");
-
         var auth = SecurityContextHolder.getContext().getAuthentication();
         log.info("Importação de planilha [{}] por {}: {} linha(s), {} criada(s), {} atualizada(s), {} erro(s)",
-                modelo.slug(), auth != null ? auth.getName() : "?", conteudo.linhas().size(), criadas[0], atualizadas[0],
-                erros.stream().map(ErroLinha::linha).distinct().count());
-        return new ResultadoImportacao(modelo.slug(), conteudo.linhas().size(), criadas[0] + atualizadas[0],
-                criadas[0], atualizadas[0], erros, avisos);
+                modelo.slug(), auth != null ? auth.getName() : "?", a.conteudo().linhas().size(), criadas[0], atualizadas[0],
+                a.erros().stream().map(ErroLinha::linha).distinct().count());
+        return new ResultadoImportacao(modelo.slug(), a.conteudo().linhas().size(), criadas[0] + atualizadas[0],
+                criadas[0], atualizadas[0], a.erros(), a.avisos());
     }
 
     // ================================================================== estoque
@@ -187,7 +221,7 @@ public class ImportacaoPlanilhaService {
             var req = new EpiDTO.Request(codigo, descricao, categoria, ca, validadeCa, min, max, valor, obs);
             if (!c.beanValidation(req)) { erros.addAll(c.erros()); continue; }
             final Long idFinal = id;
-            pendentes.add(new Pendente(l.numero(), () -> {
+            pendentes.add(new Pendente(l.numero(), idFinal == 0L, () -> {
                 if (idFinal == 0L) { epiService.criar(req); return true; }
                 epiService.atualizar(idFinal, req);
                 return false;
@@ -197,7 +231,8 @@ public class ImportacaoPlanilhaService {
 
     // ================================================================== colaboradores
 
-    private void validarColaboradores(List<Linha> linhas, List<ErroLinha> erros, List<Pendente> pendentes, int[] neutralizados) {
+    private void validarColaboradores(List<Linha> linhas, List<ErroLinha> erros, List<Pendente> pendentes, int[] neutralizados,
+                                      Map<String, Integer> equipesSemEncarregado) {
         Map<String, Integer> matriculas = new HashMap<>(), cpfs = new HashMap<>();
         // vínculo com as equipes: grafia diferente ("equipe inocencia - ms") é corrigida para o nome oficial,
         // senão o encarregado não enxerga o colaborador (o escopo da equipe compara o nome do setor)
@@ -215,7 +250,13 @@ public class ImportacaoPlanilhaService {
             Boolean ativo = c.booleano("ativo");
             String obs = c.texto("observacoes", 255);
 
-            if (setor != null) setor = equipes.getOrDefault(PlanilhaUtil.normalizar(setor), setor);
+            // grafia diferente é corrigida; equipe que não é de nenhum encarregado vira aviso (só para linhas válidas)
+            String equipeDesconhecida = null;
+            if (setor != null) {
+                String oficial = equipes.get(PlanilhaUtil.normalizar(setor));
+                if (oficial != null) setor = oficial;
+                else if (!equipes.isEmpty()) equipeDesconhecida = setor;
+            }
             Long id = 0L;
             Funcionario existente = null;
             if (matricula != null) {
@@ -235,11 +276,12 @@ public class ImportacaoPlanilhaService {
             var req = new FuncionarioDTO.Request(matricula, nome, cpf, cargo, setor, admissao, ativoFinal, obs);
             if (!c.beanValidation(req)) { erros.addAll(c.erros()); continue; }
             final Long idFinal = id;
-            pendentes.add(new Pendente(l.numero(), () -> {
+            pendentes.add(new Pendente(l.numero(), idFinal == 0L, () -> {
                 if (idFinal == 0L) { funcionarioService.criar(req); return true; }
                 funcionarioService.atualizar(idFinal, req);
                 return false;
             }));
+            if (equipeDesconhecida != null) equipesSemEncarregado.merge(equipeDesconhecida, 1, Integer::sum);
         }
     }
 
@@ -277,7 +319,7 @@ public class ImportacaoPlanilhaService {
             var req = new MovimentacaoDTO.Request(data, TipoMovimentacao.ENTRADA, epi.getId(), null, qtd, valor,
                     documento, fornecedor, obs);
             if (!c.beanValidation(req)) { erros.addAll(c.erros()); continue; }
-            pendentes.add(new Pendente(l.numero(), () -> { movService.criar(req); return true; }));
+            pendentes.add(new Pendente(l.numero(), true, () -> { movService.criar(req); return true; }));
         }
     }
 

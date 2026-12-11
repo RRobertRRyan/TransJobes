@@ -248,4 +248,51 @@ class ImportacaoPlanilhaServiceTest {
         assertThatThrownBy(() -> service.importar(ModeloPlanilha.ESTOQUE, "x.xlsx", new byte[6 * 1024 * 1024]))
                 .hasMessageContaining("limite de 5 MB");
     }
+
+    // ------------------------------------------------------------------ conferência antes de importar
+
+    @Test
+    void validarContaNovosEAtualizadosSemGravarNada() {
+        var existente = new br.com.transjobes.epi.model.Funcionario();
+        existente.setId(7L);
+        existente.setAtivo(true);
+        when(funcRepo.findByMatricula("1002")).thenReturn(Optional.of(existente));
+        String csv = """
+                Matrícula;Nome;Cargo;Setor / equipe
+                1001;Maria;Operadora;equipe inocencia - ms
+                1002;José;Ajudante;
+                1003;Ana;;Escritório
+                1004;Pedro;Motorista;Escritorio
+                1005;Rui;Motorista;Equipe Nova
+                """;
+        var r = service.validar(ModeloPlanilha.COLABORADORES, "colab.csv", csv.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(r.totalLinhas()).isEqualTo(5);
+        assertThat(r.validas()).isEqualTo(4);
+        assertThat(r.novas()).isEqualTo(3);
+        assertThat(r.atualizacoes()).isEqualTo(1);
+        assertThat(textos(r.erros())).singleElement().asString().startsWith("Linha 4: Cargo");
+        // equipe com grafia diferente é corrigida; as que não existem viram aviso (linhas com erro não contam)
+        assertThat(r.avisos()).anySatisfy(a -> assertThat(a)
+                .startsWith("2 colaborador(es) com equipe que não corresponde a nenhum encarregado")
+                .contains("\"Escritorio\" (1)", "\"Equipe Nova\" (1)"));
+        verifyNoInteractions(funcionarioService);
+        verify(txManager, never()).getTransaction(any());
+    }
+
+    @Test
+    void validarApontaColunasObrigatoriasFaltando() throws Exception {
+        byte[] arq = xlsx(l("Matrícula", "Pessoa"), l("1", "x"));
+        assertThatThrownBy(() -> service.validar(ModeloPlanilha.COLABORADORES, "c.xlsx", arq))
+                .isInstanceOfSatisfying(RegraNegocioException.class, e ->
+                        assertThat(e.getCampos()).containsEntry("colunasFaltando", "Nome|Cargo"));
+    }
+
+    @Test
+    void semEncarregadosCadastradosNaoAvisaEquipe() {
+        when(usuarioRepo.setoresDeEncarregados()).thenReturn(List.of());
+        String csv = "Matrícula;Nome;Cargo;Setor / equipe" + System.lineSeparator() + "1;Ana;Motorista;Qualquer";
+        var r = service.validar(ModeloPlanilha.COLABORADORES, "c.csv", csv.getBytes(StandardCharsets.UTF_8));
+        assertThat(r.avisos()).noneMatch(a -> a.contains("encarregado"));
+    }
 }

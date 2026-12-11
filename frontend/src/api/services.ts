@@ -7,7 +7,7 @@ import type { Diario, DiarioForm, DiarioMensal, DiarioMensalRequest, OrdemForm, 
 import type {
   CapturaFacial, LogBiometria, NovaRequisicao, NovaSolicitacaoEquipe, Requisicao, ResultadoRetirada, StatusBiometria, StatusRequisicao,
 } from '@/types/requisicao';
-import type { EncarregadoResumo, ModuloImportacao, ResultadoImportacao } from '@/types/planilha';
+import type { EncarregadoResumo, ModuloImportacao, ResultadoImportacao, ResultadoValidacao } from '@/types/planilha';
 import type { CatalogoEpi, ResultadoImportacaoBook, ResumoBook } from '@/types/catalogo';
 
 export const authApi = {
@@ -178,6 +178,12 @@ export const planilhaApi = {
     const fd = new FormData();
     fd.append('arquivo', arquivo);
     return http.post<ResultadoImportacao>(`/planilhas/${modulo}/importar`, fd).then((r) => r.data);
+  },
+  /** Confere o arquivo como a importação faria, sem gravar nada. */
+  validar: (modulo: ModuloImportacao, arquivo: File, signal?: AbortSignal) => {
+    const fd = new FormData();
+    fd.append('arquivo', arquivo);
+    return http.post<ResultadoValidacao>(`/planilhas/${modulo}/validar`, fd, { signal }).then((r) => r.data);
   },
   exportarEstoque: (f: FiltroExportEstoque) => baixar('/planilhas/estoque/exportar', f, `estoque-${hoje()}.xlsx`),
   exportarColaboradores: (f: FiltroExportColaboradores) => baixar('/planilhas/colaboradores/exportar', f, `colaboradores-${hoje()}.xlsx`),

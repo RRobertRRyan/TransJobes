@@ -295,6 +295,9 @@ const rotas: [string, RegExp, Handler][] = [
     const cab = [...mod.obrigatorias.map((c) => `${c} *`), ...mod.opcionais];
     return gerarXlsx([Object.fromEntries(cab.map((c) => [c, '']))], { aba: m[1] });
   }],
+  ['post', /^\/planilhas\/(estoque|colaboradores|entradas)\/validar$/, () => {
+    throw regra('A conferência e a importação de planilhas usam o banco de dados e não estão disponíveis no modo demonstração.');
+  }],
   ['post', /^\/planilhas\/(estoque|colaboradores|entradas)\/importar$/, () => {
     throw regra('A importação de planilhas grava no banco de dados e não está disponível no modo demonstração.');
   }],
