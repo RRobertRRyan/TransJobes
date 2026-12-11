@@ -18,12 +18,14 @@ public class DashboardController {
 
     private final DashboardService service;
 
-    /** Visão Geral (Resumo Executivo). Sem período informado: últimos 12 meses. */
+    /** Visão Geral (Resumo Executivo). Sem período informado: últimos 12 meses. Filtros: categoria e equipe (setor). */
     @GetMapping("/visao-geral")
     public DashboardDTO.VisaoGeral visaoGeral(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim) {
-        return service.visaoGeral(inicio, fim);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fim,
+            @RequestParam(required = false) String categoria,
+            @RequestParam(required = false) String setor) {
+        return service.visaoGeral(inicio, fim, categoria, setor);
     }
 
     @GetMapping("/estoque")

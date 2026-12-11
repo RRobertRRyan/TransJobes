@@ -387,13 +387,20 @@ const rotas: [string, RegExp, Handler][] = [
 
   // ---- Dashboards (= DashboardService)
   ['get', /^\/dashboard\/visao-geral$/, (_m, p) => {
-    const { inicio, fim } = periodo(lerFiltro(p));
-    const movs = filtrar({ inicio, fim });
+    const f = lerFiltro(p); const { inicio, fim } = periodo(f); const categoria = f.categoria;
+    // equipe (setor) = só entregas a funcionários da equipe, sem caixa/acentos (= DashboardService.daEquipe)
+    const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const setor = p.get('setor') ? norm(p.get('setor')!) : null;
+    const daEquipe = (l: MovM[]) => (!setor ? l : l.filter((m) => {
+      const s = m.funcionarioId ? func(m.funcionarioId)?.setor : null;
+      return !!s && norm(s) === setor;
+    }));
+    const movs = daEquipe(filtrar({ inicio, fim, categoria }));
     const entregas = movs.filter((m) => m.tipo === 'ENTREGA');
     const dias = Math.round((new Date(fim).getTime() - new Date(inicio).getTime()) / 864e5) + 1;
-    const anterior = soma(filtrar({ inicio: somarDias(inicio, -dias), fim: somarDias(inicio, -1), tipos: ['ENTREGA'] }));
+    const anterior = soma(daEquipe(filtrar({ inicio: somarDias(inicio, -dias), fim: somarDias(inicio, -1), tipos: ['ENTREGA'], categoria })));
     const custo = soma(entregas);
-    const epis = db.epis.filter((e) => e.ativo);
+    const epis = db.epis.filter((e) => e.ativo && (!categoria || e.categoria === categoria));
     const limite = somarDias(hoje(), 90);
     const caAlerta = epis.filter((e) => e.validadeCa && e.validadeCa < limite);
     return {

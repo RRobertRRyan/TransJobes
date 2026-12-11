@@ -118,7 +118,8 @@ export const frotaDashboardApi = {
 };
 
 export const dashboardApi = {
-  visaoGeral: (f: Filtro) =>
+  /** Filtros: período, categoria e equipe (setor: só entregas a funcionários). */
+  visaoGeral: (f: Filtro & { setor?: string }) =>
     http.get<DashVisaoGeral>('/dashboard/visao-geral', { params: params(f) }).then((r) => r.data),
   estoque: (categoria?: string) =>
     http.get<DashEstoque>('/dashboard/estoque', { params: params({ categoria }) }).then((r) => r.data),

@@ -5,6 +5,7 @@ import br.com.transjobes.epi.dto.MovimentacaoFiltro;
 import br.com.transjobes.epi.model.*;
 import br.com.transjobes.epi.repository.EpiRepository;
 import br.com.transjobes.epi.repository.FuncionarioRepository;
+import br.com.transjobes.epi.service.planilha.PlanilhaUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,21 +32,30 @@ public class DashboardService {
     private final FuncionarioRepository funcRepo;
 
     // ---------------------------------------------------------------- Visão Geral
-    public VisaoGeral visaoGeral(LocalDate inicio, LocalDate fim) {
+    /**
+     * Resumo executivo do período. {@code categoria} filtra tudo (movimentações, estoque e alertas);
+     * {@code setor} (equipe) filtra só o que é entrega a funcionário: estoque e CA não pertencem a uma equipe,
+     * e entradas/baixas não têm funcionário, por isso saem da tendência quando há equipe.
+     */
+    public VisaoGeral visaoGeral(LocalDate inicio, LocalDate fim, String categoria, String setor) {
         LocalDate[] p = periodoPadrao(inicio, fim);
-        var movs = movService.buscarEntidades(filtro(p[0], p[1], null));
+        String cat = categoria == null || categoria.isBlank() ? null : categoria.trim();
+        String equipe = setor == null || setor.isBlank() ? null : PlanilhaUtil.normalizar(setor);
+        var movs = daEquipe(movService.buscarEntidades(new MovimentacaoFiltro(p[0], p[1], null, null, null, cat, null)), equipe);
         var entregas = movs.stream().filter(m -> m.getTipo() == TipoMovimentacao.ENTREGA).toList();
 
         // período anterior de mesmo tamanho, para a variação do custo
         long dias = ChronoUnit.DAYS.between(p[0], p[1]) + 1;
-        var anteriores = movService.buscarEntidades(filtro(p[0].minusDays(dias), p[0].minusDays(1), SAIDAS));
+        var anteriores = daEquipe(movService.buscarEntidades(
+                new MovimentacaoFiltro(p[0].minusDays(dias), p[0].minusDays(1), SAIDAS, null, null, cat, null)), equipe);
         BigDecimal custo = soma(entregas);
         BigDecimal custoAnterior = soma(anteriores);
         BigDecimal variacao = custoAnterior.signum() == 0 ? null
                 : custo.subtract(custoAnterior).multiply(BigDecimal.valueOf(100))
                        .divide(custoAnterior, 1, RoundingMode.HALF_UP);
 
-        var epis = epiRepo.findByAtivoTrueOrderByDescricaoAsc();
+        var epis = epiRepo.findByAtivoTrueOrderByDescricaoAsc().stream()
+                .filter(e -> cat == null || cat.equals(e.getCategoria())).toList();
         LocalDate limiteCa = LocalDate.now().plusDays(90);
 
         List<Alerta> alertas = alertas(epis, LocalDate.now(), limiteCa);
@@ -62,6 +72,15 @@ public class DashboardService {
                 ranking(entregas, m -> m.getEpi().getId(), m -> m.getEpi().getDescricao(), 5),
                 ranking(entregas, m -> null, m -> m.getEpi().getCategoria(), 10),
                 alertas);
+    }
+
+    /** Só movimentações de funcionários da equipe (comparação sem caixa/acentos); sem equipe, todas. */
+    static List<Movimentacao> daEquipe(List<Movimentacao> movs, String equipeNormalizada) {
+        if (equipeNormalizada == null) return movs;
+        return movs.stream()
+                .filter(m -> m.getFuncionario() != null && m.getFuncionario().getSetor() != null
+                        && PlanilhaUtil.normalizar(m.getFuncionario().getSetor()).equals(equipeNormalizada))
+                .toList();
     }
 
     static final int MAX_ALERTAS = 10;

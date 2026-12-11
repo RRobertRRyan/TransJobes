@@ -1,17 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BadgeCheck, CalendarClock, DollarSign, ExternalLink, PackageCheck, PackagePlus, PackageX, ShieldAlert,
-  ShieldX, TriangleAlert, Users, Warehouse,
+  BadgeCheck, CalendarClock, DollarSign, ExternalLink, FilterX, PackageCheck, PackagePlus, PackageX, RefreshCw,
+  ShieldAlert, ShieldX, TriangleAlert, Users, Warehouse, X,
 } from 'lucide-react';
-import { dashboardApi } from '@/api/services';
+import { dashboardApi, funcionarioApi } from '@/api/services';
 import { useCarregar } from '@/hooks/useCarregar';
 import { useAuth } from '@/context/AuthContext';
 import KpiCard from '@/components/ui/KpiCard';
 import Card from '@/components/ui/Card';
-import PeriodoFiltro, { periodoPadrao } from '@/components/ui/PeriodoFiltro';
+import { Campo } from '@/components/ui/Modal';
+import PeriodoFiltro, { ATALHOS, atalhoAtivo, periodoPadrao, type Atalho, type Periodo } from '@/components/ui/PeriodoFiltro';
 import { DonutChart, RankingLista, TendenciaChart, percentual } from '@/components/charts/Charts';
-import type { Alerta, SeveridadeAlerta } from '@/types';
+import { CATEGORIAS, EQUIPES, type Alerta, type DashVisaoGeral, type SeveridadeAlerta } from '@/types';
 import { data, hojeISO, moeda, numero } from '@/utils/format';
 
 /** Rotas de destino dos indicadores e alertas (a tela de Estoque entende esses parâmetros). */
@@ -19,22 +20,135 @@ export const ROTA_ABAIXO_MINIMO = '/estoque?status=ABAIXO_MINIMO';
 export const ROTA_CA_VENCENDO = '/estoque?ca=vencendo';
 const MAX_ALERTAS = 6;
 
+// ---------------------------------------------------------------- filtros globais (lembrados neste navegador)
+
+interface FiltrosVisaoGeral { periodo: Periodo; categoria: string; setor: string }
+const CHAVE_FILTROS = 'transjobes.visaoGeral.filtros';
+
+/** Atalho de período ("12 meses") é salvo como atalho, para as datas andarem com o tempo; datas digitadas, como datas. */
+function lerFiltrosSalvos(): FiltrosVisaoGeral {
+  const padrao = { periodo: periodoPadrao(), categoria: '', setor: '' };
+  try {
+    const s = JSON.parse(localStorage.getItem(CHAVE_FILTROS) ?? 'null') as
+      { atalho?: Atalho | null; periodo?: Periodo; categoria?: string; setor?: string } | null;
+    if (!s) return padrao;
+    const atalho = ATALHOS.find((a) => a.id === s.atalho);
+    const periodo = atalho ? atalho.periodo()
+      : s.periodo && /^\d{4}-\d{2}-\d{2}$/.test(s.periodo.inicio) && /^\d{4}-\d{2}-\d{2}$/.test(s.periodo.fim) ? s.periodo : padrao.periodo;
+    return { periodo, categoria: s.categoria ?? '', setor: s.setor ?? '' };
+  } catch {
+    return padrao;
+  }
+}
+
+function useFiltrosSalvos() {
+  const [filtros, setFiltros] = useState(lerFiltrosSalvos);
+  useEffect(() => {
+    const atalho = atalhoAtivo(filtros.periodo);
+    localStorage.setItem(CHAVE_FILTROS, JSON.stringify({
+      atalho, periodo: atalho ? undefined : filtros.periodo, categoria: filtros.categoria, setor: filtros.setor,
+    }));
+  }, [filtros]);
+  return [filtros, setFiltros] as const;
+}
+
+/** "agora há pouco", "há 3 min", "às 14:05" — atualiza sozinho a cada 30 s. */
+function useFrescor(momento: Date | null) {
+  const [, tic] = useState(0);
+  useEffect(() => { const t = setInterval(() => tic((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
+  if (!momento) return null;
+  const min = Math.floor((Date.now() - momento.getTime()) / 60_000);
+  if (min < 1) return 'agora há pouco';
+  if (min < 60) return `há ${min} min`;
+  return `às ${momento.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+const semMovimento = (d: DashVisaoGeral) => d.itensEntreguesPeriodo === 0
+  && d.tendencia.every((s) => !s.entradas && !s.saidas && !s.baixas);
+
 /** Visão Geral (Resumo Executivo): 6 KPIs + tendência. Tela de entrada para "bater o olho". */
 export default function VisaoGeralPage() {
-  const [periodo, setPeriodo] = useState(periodoPadrao);
-  const { dados: d, erro } = useCarregar(() => dashboardApi.visaoGeral(periodo), [periodo]);
+  const [filtros, setFiltros] = useFiltrosSalvos();
+  const { periodo, categoria, setor } = filtros;
+  const { dados: d, erro, carregando, recarregar } = useCarregar(
+    () => dashboardApi.visaoGeral({ ...periodo, categoria: categoria || undefined, setor: setor || undefined }),
+    [periodo, categoria, setor]);
+  const [atualizadoEm, setAtualizadoEm] = useState<Date | null>(null);
+  useEffect(() => { if (d) setAtualizadoEm(new Date()); }, [d]);
+  const frescor = useFrescor(atualizadoEm);
+
+  // equipes oficiais + setores que existem nos cadastros (ex.: "Operação")
+  const funcs = useCarregar(() => funcionarioApi.listar({}), []);
+  const equipes = useMemo(() => {
+    const porChave = new Map<string, string>();
+    [...EQUIPES, ...(funcs.dados ?? []).map((f) => f.setor ?? '')].forEach((q) => {
+      const t = q.trim(); const k = t.toLocaleLowerCase('pt-BR');
+      if (t && !porChave.has(k)) porChave.set(k, t);
+    });
+    if (setor && !porChave.has(setor.toLocaleLowerCase('pt-BR'))) porChave.set(setor.toLocaleLowerCase('pt-BR'), setor);
+    return [...porChave.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [funcs.dados, setor]);
+
+  const mudar = (parcial: Partial<FiltrosVisaoGeral>) => setFiltros((f) => ({ ...f, ...parcial }));
+  const limparFiltros = () => mudar({ categoria: '', setor: '' });
+  const comFiltro = !!(categoria || setor);
+  const equipeCurta = setor.replace(/^Equipe\s+/i, '');
+  const rodapeEstoque = (txt: string) => (setor ? `${txt} · todas as equipes` : txt);
 
   return (
     <>
-      <div className="card filtros">
-        <PeriodoFiltro valor={periodo} onChange={setPeriodo} />
+      <div className="card filtros filtros--visao">
+        <PeriodoFiltro valor={periodo} onChange={(p) => mudar({ periodo: p })} />
+        <Campo label="Categoria">
+          <select value={categoria} onChange={(e) => mudar({ categoria: e.target.value })}>
+            <option value="">Todas</option>
+            {CATEGORIAS.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </Campo>
+        <Campo label="Equipe">
+          <select value={setor} onChange={(e) => mudar({ setor: e.target.value })}>
+            <option value="">Todas</option>
+            {equipes.map((q) => <option key={q} value={q}>{q}</option>)}
+          </select>
+        </Campo>
+        <div className="frescor" aria-live="polite">
+          <span>{carregando ? 'Atualizando…' : frescor ? `Atualizado ${frescor}` : ''}</span>
+          <button type="button" className="btn btn--icone btn--fantasma" onClick={() => void recarregar()} disabled={carregando}
+            title="Atualizar agora" aria-label="Atualizar agora">
+            <RefreshCw size={16} className={carregando ? 'girando' : ''} />
+          </button>
+        </div>
       </div>
-      {erro && <div className="alerta alerta--estoque">{erro}</div>}
+
+      {comFiltro && (
+        <div className="filtros-ativos">
+          <span>Filtrando por</span>
+          {categoria && (
+            <span className="chip-filtro">Categoria: {categoria}
+              <button type="button" aria-label="Remover filtro de categoria" onClick={() => mudar({ categoria: '' })}><X size={13} /></button>
+            </span>
+          )}
+          {setor && (
+            <span className="chip-filtro" title="Vale para entregas a funcionários; estoque e CAs são de todas as equipes">Equipe: {equipeCurta}
+              <button type="button" aria-label="Remover filtro de equipe" onClick={() => mudar({ setor: '' })}><X size={13} /></button>
+            </span>
+          )}
+          <button type="button" className="btn btn--link" onClick={limparFiltros}>Limpar filtros</button>
+        </div>
+      )}
+
+      {erro && (
+        <div className="alerta alerta--estoque alerta--acao">
+          <span>{erro}</span>
+          <button type="button" className="btn btn--mini" onClick={() => void recarregar()}><RefreshCw size={14} /> Tentar de novo</button>
+        </div>
+      )}
+      {!d && carregando && <EsqueletoVisaoGeral />}
       {d && (
-        <>
+        <div className={`pilha ${carregando ? 'conteudo-atualizando' : ''}`} aria-busy={carregando}>
           <div className="kpis">
             <KpiCard rotulo="Valor em estoque" valor={moeda(d.valorEmEstoque)} icone={Warehouse}
-              rodape="Saldo atual × valor unitário" />
+              rodape={rodapeEstoque('Saldo atual × valor unitário')} />
             <KpiCard rotulo="Custo de EPIs entregues" valor={moeda(d.custoSaidasPeriodo)} icone={DollarSign}
               cor="var(--chart-2)"
               rodape={d.variacaoCustoPct == null ? 'Sem período anterior para comparar' : (
@@ -47,35 +161,75 @@ export default function VisaoGeralPage() {
             <KpiCard rotulo="Funcionários atendidos" valor={numero(d.funcionariosAtendidos)} icone={Users}
               rodape="Receberam ao menos 1 EPI" />
             <KpiCard rotulo="EPIs abaixo do mínimo" valor={numero(d.episAbaixoMinimo)} icone={ShieldAlert}
-              cor="var(--danger)" rodape="Precisam de reposição"
+              cor="var(--danger)" rodape={rodapeEstoque('Precisam de reposição')}
               para={d.episAbaixoMinimo ? ROTA_ABAIXO_MINIMO : undefined} acao="Ver itens" />
             <KpiCard rotulo="CAs vencidos / a vencer" valor={numero(d.casVencendo90Dias)} icone={BadgeCheck}
-              cor="var(--warn)" rodape="Vencidos ou nos próximos 90 dias"
+              cor="var(--warn)" rodape={rodapeEstoque('Vencidos ou nos próximos 90 dias')}
               para={d.casVencendo90Dias ? ROTA_CA_VENCENDO : undefined} acao="Ver CAs" />
           </div>
 
-          <div className="grade-2">
-            <Card titulo="Tendência mensal" subtitulo="Valor das saídas, entradas e baixas (R$)">
-              <TendenciaChart dados={d.tendencia} inicio={periodo.inicio} fim={periodo.fim} />
-            </Card>
-            <Card titulo="Custo por categoria" subtitulo="Entregas no período">
-              <DonutChart dados={d.custoPorCategoria} rotuloTotal="Total entregue" />
-            </Card>
-          </div>
+          {semMovimento(d) ? (
+            <div className="card estado-vazio">
+              <FilterX size={28} aria-hidden="true" />
+              <strong>{comFiltro ? 'Nenhuma movimentação para esses filtros no período' : 'Nenhuma movimentação no período'}</strong>
+              <span>{comFiltro ? 'Tente outra categoria ou equipe, ou limpe os filtros para ver tudo.' : 'Escolha um período maior nos atalhos acima.'}</span>
+              {comFiltro && <button type="button" className="btn btn--contorno" onClick={limparFiltros}>Limpar filtros</button>}
+            </div>
+          ) : (
+            <div className="grade-2">
+              <Card titulo="Tendência mensal" subtitulo={setor ? `Entregas da equipe (R$)` : 'Valor das saídas, entradas e baixas (R$)'}>
+                <TendenciaChart dados={d.tendencia} inicio={periodo.inicio} fim={periodo.fim} />
+              </Card>
+              <Card titulo="Custo por categoria" subtitulo={categoria ? `Entregas no período · ${categoria}` : 'Entregas no período'}>
+                <DonutChart dados={d.custoPorCategoria} rotuloTotal="Total entregue" />
+              </Card>
+            </div>
+          )}
 
           <div className="grade-2-igual">
             <Card titulo="Top 5 EPIs por custo" subtitulo="Entregas no período">
-              <RankingLista dados={d.topEpis}
-                link={(i) => (i.id ? `/estoque?item=${i.id}` : '/estoque')}
-                rodapeItem={(i, p) => `${numero(i.quantidade)} ${i.quantidade === 1 ? 'unidade' : 'unidades'} · ${percentual(p)} do top 5`} />
+              {d.topEpis.length ? (
+                <RankingLista dados={d.topEpis}
+                  link={(i) => (i.id ? `/estoque?item=${i.id}` : '/estoque')}
+                  rodapeItem={(i, p) => `${numero(i.quantidade)} ${i.quantidade === 1 ? 'unidade' : 'unidades'} · ${percentual(p)} do top 5`} />
+              ) : <div className="vazio">Nenhuma entrega no período{comFiltro ? ' para esses filtros' : ''}.</div>}
             </Card>
-            <Card titulo="Alertas" subtitulo="Do mais crítico para o menos crítico">
+            <Card titulo="Alertas" subtitulo={categoria ? `Do mais crítico para o menos crítico · ${categoria}` : 'Do mais crítico para o menos crítico'}>
               <PainelAlertas alertas={d.alertas} totalEstoque={d.episAbaixoMinimo} totalCa={d.casVencendo90Dias} />
             </Card>
           </div>
-        </>
+        </div>
       )}
     </>
+  );
+}
+
+/** Blocos de carregamento no formato da tela (6 KPIs, 2 gráficos, 2 listas). */
+function EsqueletoVisaoGeral() {
+  return (
+    <div className="pilha" aria-busy="true" aria-label="Carregando indicadores">
+      <div className="kpis">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="card kpi esqueleto-card">
+            <span className="esqueleto" style={{ width: '60%', height: 14 }} />
+            <span className="esqueleto" style={{ width: '75%', height: 26 }} />
+            <span className="esqueleto" style={{ width: '50%', height: 11 }} />
+          </div>
+        ))}
+      </div>
+      <div className="grade-2">
+        <div className="card esqueleto-card"><span className="esqueleto" style={{ width: '35%', height: 16 }} /><span className="esqueleto esqueleto--grafico" /></div>
+        <div className="card esqueleto-card"><span className="esqueleto" style={{ width: '45%', height: 16 }} /><span className="esqueleto esqueleto--rosca" /></div>
+      </div>
+      <div className="grade-2-igual">
+        {[0, 1].map((k) => (
+          <div key={k} className="card esqueleto-card">
+            <span className="esqueleto" style={{ width: '40%', height: 16 }} />
+            {[0, 1, 2, 3].map((i) => <span key={i} className="esqueleto" style={{ width: `${90 - i * 12}%`, height: 14 }} />)}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
