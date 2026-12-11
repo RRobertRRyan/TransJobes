@@ -147,7 +147,7 @@ public class DashboardService {
     public Funcionarios funcionarios(LocalDate inicio, LocalDate fim, String cargo) {
         LocalDate[] p = periodoPadrao(inicio, fim);
         var entregas = movService.buscarEntidades(filtro(p[0], p[1], SAIDAS)).stream()
-                .filter(m -> cargo == null || cargo.isBlank() || m.getFuncionario().getCargo().equals(cargo))
+                .filter(m -> cargo == null || cargo.isBlank() || cargo.equals(m.getFuncionario().getCargo()))
                 .toList();
         var todos = funcRepo.findAll();
         long atendidos = entregas.stream().map(m -> m.getFuncionario().getId()).distinct().count();
@@ -158,7 +158,21 @@ public class DashboardService {
                 atendidos,
                 atendidos == 0 ? BigDecimal.ZERO : total.divide(BigDecimal.valueOf(atendidos), 2, RoundingMode.HALF_UP),
                 ranking(entregas, m -> m.getFuncionario().getId(), m -> m.getFuncionario().getNome(), 10),
-                ranking(entregas, m -> null, m -> m.getFuncionario().getCargo(), 10));
+                custoPorFuncao(entregas));
+    }
+
+    /**
+     * Custo das entregas por função base ({@link FuncaoBase}): soma os níveis de um mesmo cargo.
+     * Sem limite de itens, para o total do gráfico bater com o total do período; o gráfico
+     * mostra os maiores e junta o resto em "Demais".
+     */
+    static List<ItemRanking> custoPorFuncao(List<Movimentacao> entregas) {
+        return FuncaoBase.agrupar(entregas, m -> m.getFuncionario().getCargo()).entrySet().stream()
+                .map(en -> new ItemRanking(null, en.getKey().nome(),
+                        en.getValue().stream().mapToLong(Movimentacao::getQuantidade).sum(),
+                        soma(en.getValue())))
+                .sorted(Comparator.comparing(ItemRanking::valor).reversed())
+                .toList();
     }
 
     // ---------------------------------------------------------------- utilitários

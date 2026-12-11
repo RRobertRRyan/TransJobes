@@ -13,6 +13,7 @@ import { criarRotasRequisicao } from './mockRequisicao';
 import { codigoBarrasDoEpi, criarRotasCatalogo } from './mockCatalogo';
 import type { ItemRanking, SerieMensal, StatusEstoque, TipoMovimentacao } from '@/types';
 import { EQUIPES } from '@/types';
+import { agruparPorFuncao } from './funcaoBase';
 
 // ------------------------------------------------------------------ modelo em memória
 interface EpiM {
@@ -448,7 +449,9 @@ const rotas: [string, RegExp, Handler][] = [
       atendidosPeriodo: atendidos,
       custoMedioPorFuncionario: atendidos ? soma(entregas) / atendidos : 0,
       rankingCusto: ranking(entregas, (m) => func(m.funcionarioId)?.nome, (m) => m.funcionarioId),
-      custoPorCargo: ranking(entregas, (m) => func(m.funcionarioId)?.cargo),
+      custoPorCargo: agruparPorFuncao(entregas, (m) => func(m.funcionarioId)?.cargo)
+        .map((g) => ({ id: null, nome: g.nome, quantidade: qtd(g.itens), valor: soma(g.itens) }))
+        .sort((a, b) => b.valor - a.valor),
     };
   }],
 ];
