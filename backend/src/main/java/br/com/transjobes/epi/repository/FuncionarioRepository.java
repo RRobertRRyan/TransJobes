@@ -20,6 +20,10 @@ public interface FuncionarioRepository extends JpaRepository<Funcionario, Long> 
     @Query("select count(f) > 0 from Funcionario f where f.id <> :id and (f.cpf = :formatado or f.cpf = :digitos)")
     boolean cpfEmUso(@Param("formatado") String formatado, @Param("digitos") String digitos, @Param("id") Long id);
 
+    /** Importação: colaborador pelo CPF, com ou sem máscara. */
+    @Query("select f from Funcionario f where f.cpf = :formatado or f.cpf = :digitos")
+    List<Funcionario> porCpf(@Param("formatado") String formatado, @Param("digitos") String digitos);
+
     @Query("""
            select f from Funcionario f
             where (:ativo is null or f.ativo = :ativo)

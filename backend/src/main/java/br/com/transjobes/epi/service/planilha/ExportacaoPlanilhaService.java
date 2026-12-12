@@ -52,10 +52,10 @@ public class ExportacaoPlanilhaService {
 
     public byte[] modelo(ModeloPlanilha m) {
         try (EscritorPlanilha xl = new EscritorPlanilha()) {
-            List<Col> cols = m.colunas().stream().map(c -> new Col(c.cabecalho(), Tipo.TEXTO, c.obrigatoria())).toList();
+            List<Col> cols = m.colunasDoModelo().stream().map(c -> new Col(c.cabecalho(), Tipo.TEXTO, c.obrigatoria())).toList();
             var aba = xl.aba(m.aba(), cols).cabecalho();
-            for (int i = 0; i < m.colunas().size(); i++) {
-                String campo = m.colunas().get(i).campo();
+            for (int i = 0; i < m.colunasDoModelo().size(); i++) {
+                String campo = m.colunasDoModelo().get(i).campo();
                 if (Set.of("codigo", "matricula", "cpf", "ca", "documento").contains(campo)) aba.colunaTexto(i);
                 if (campo.equals("ativo")) aba.lista(i, List.of("Sim", "Não"), true);
                 if (campo.equals("setor")) aba.lista(i, usuarioRepo.setoresDeEncarregados().stream().sorted().toList(), false);
@@ -67,10 +67,10 @@ public class ExportacaoPlanilhaService {
             instr.titulo("Importação de " + m.aba().toLowerCase(Locale.ROOT) + " — preencha a aba \"" + m.aba()
                     + "\" a partir da linha 2 (colunas em vermelho são obrigatórias). Não altere os nomes do cabeçalho.");
             instr.cabecalho();
-            for (var c : m.colunas())
+            for (var c : m.colunasDoModelo())
                 instr.linha(c.titulo(), c.obrigatoria() ? "Sim" : "Não", c.formato(), c.exemplo(), c.ajuda());
             instr.linha();
-            instr.linha("Limites", "", "até 5.000 linhas e 5 MB por arquivo (.xlsx ou .csv separado por ;)", "", "");
+            instr.linha("Limites", "", "até 20.000 linhas por aba e 20 MB por arquivo (.xlsx ou .csv separado por ;)", "", "");
             instr.linha("Erros", "", "linhas com erro não são gravadas; o sistema lista \"Linha N: motivo\"", "",
                     "corrija só essas linhas e envie de novo");
             instr.finalizar();

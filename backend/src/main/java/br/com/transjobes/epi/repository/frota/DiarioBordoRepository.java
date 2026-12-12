@@ -25,6 +25,10 @@ public interface DiarioBordoRepository extends JpaRepository<DiarioBordo, Long> 
 
     boolean existsByVeiculoId(Long veiculoId);
 
+    /** Importação de planilha: frota, data, saída e origem de todos os lançamentos (para não lançar de novo). */
+    @Query("select d.veiculo.id, d.data, d.medidorSaida, d.origem from DiarioBordo d")
+    List<Object[]> chavesImportacao();
+
     Optional<DiarioBordo> findFirstByVeiculoIdOrderByDataDescIdDesc(Long veiculoId);
 
     /** Último lançamento da frota antes de uma data (sugere a saída do 1º dia do mês). */

@@ -83,7 +83,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public ResponseEntity<Erro> arquivoGrande(Exception ex) {
-        return resposta(HttpStatus.PAYLOAD_TOO_LARGE, "Arquivo grande demais: envie fotos de até 5 MB cada", null);
+        return resposta(HttpStatus.PAYLOAD_TOO_LARGE, "Arquivo grande demais: fotos até 5 MB cada, planilhas até 20 MB", null);
     }
 
     @ExceptionHandler({org.springframework.web.multipart.MultipartException.class,

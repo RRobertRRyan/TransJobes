@@ -7,7 +7,9 @@ import type { Diario, DiarioForm, DiarioMensal, DiarioMensalRequest, OrdemForm, 
 import type {
   CapturaFacial, LogBiometria, NovaRequisicao, NovaSolicitacaoEquipe, Requisicao, ResultadoRetirada, StatusBiometria, StatusRequisicao,
 } from '@/types/requisicao';
-import type { EncarregadoResumo, ModuloImportacao, ResultadoImportacao, ResultadoValidacao } from '@/types/planilha';
+import type {
+  AnaliseMultipla, EncarregadoResumo, ModuloImportacao, OpcoesImportacao, ResultadoImportacao, ResultadoValidacao,
+} from '@/types/planilha';
 import type { CatalogoEpi, ResultadoImportacaoBook, ResumoBook } from '@/types/catalogo';
 
 export const authApi = {
@@ -176,17 +178,35 @@ async function baixar(url: string, filtro: object, padrao: string) {
 
 const hoje = () => new Date().toLocaleDateString('sv-SE');
 
+function formImportacao(arquivo: File, o: OpcoesImportacao) {
+  const fd = new FormData();
+  fd.append('arquivo', arquivo);
+  if (o.destinos) fd.append('destinos', JSON.stringify(o.destinos));
+  if (o.rotas && Object.keys(o.rotas).length) fd.append('rotas', JSON.stringify(o.rotas));
+  if (o.origem) fd.append('origem', o.origem);
+  return fd;
+}
+
 export const planilhaApi = {
+  /** Prévia da importação com vários destinos: para onde vai cada aba e o que cada destino recebe (nada é gravado). */
+  analisar: (arquivo: File, o: OpcoesImportacao, signal?: AbortSignal) =>
+    http.post<AnaliseMultipla>('/planilhas/analisar', formImportacao(arquivo, o), { signal }).then((r) => r.data),
+  /** Grava os destinos marcados numa transação só. */
+  importarVarios: (arquivo: File, o: OpcoesImportacao) =>
+    http.post<AnaliseMultipla>('/planilhas/importar', formImportacao(arquivo, o)).then((r) => r.data),
   baixarModelo: (modulo: ModuloImportacao) => baixar(`/planilhas/${modulo}/modelo`, {}, `modelo-importacao-${modulo}.xlsx`),
-  importar: (modulo: ModuloImportacao, arquivo: File) => {
+  /** {@code aba}: aba do .xlsx escolhida pelo usuário; sem ela o servidor detecta a aba de dados. */
+  importar: (modulo: ModuloImportacao, arquivo: File, aba?: string | null) => {
     const fd = new FormData();
     fd.append('arquivo', arquivo);
+    if (aba) fd.append('aba', aba);
     return http.post<ResultadoImportacao>(`/planilhas/${modulo}/importar`, fd).then((r) => r.data);
   },
   /** Confere o arquivo como a importação faria, sem gravar nada. */
-  validar: (modulo: ModuloImportacao, arquivo: File, signal?: AbortSignal) => {
+  validar: (modulo: ModuloImportacao, arquivo: File, signal?: AbortSignal, aba?: string | null) => {
     const fd = new FormData();
     fd.append('arquivo', arquivo);
+    if (aba) fd.append('aba', aba);
     return http.post<ResultadoValidacao>(`/planilhas/${modulo}/validar`, fd, { signal }).then((r) => r.data);
   },
   exportarEstoque: (f: FiltroExportEstoque) => baixar('/planilhas/estoque/exportar', f, `estoque-${hoje()}.xlsx`),

@@ -46,8 +46,8 @@ public class CatalogoEpiService {
     private final int maxLinhas;
 
     public CatalogoEpiService(CatalogoEpiRepository repo, EpiRepository epiRepo, ObjectMapper json,
-                              @Value("${app.planilhas.tamanho-max-mb:5}") int tamanhoMaxMb,
-                              @Value("${app.planilhas.max-linhas:5000}") int maxLinhas) {
+                              @Value("${app.planilhas.tamanho-max-mb:20}") int tamanhoMaxMb,
+                              @Value("${app.planilhas.max-linhas:20000}") int maxLinhas) {
         this.repo = repo;
         this.epiRepo = epiRepo;
         this.json = json;

@@ -18,4 +18,8 @@ public interface DiarioEntregaRepository extends JpaRepository<DiarioEntrega, Lo
     Optional<DiarioEntrega> findByVeiculoIdAndMes(Long veiculoId, String mes);
 
     void deleteByVeiculoId(Long veiculoId);
+
+    /** Importação de planilha: frota, mês e marcação de todas as entregas. */
+    @org.springframework.data.jpa.repository.Query("select e.veiculo.id, e.mes, e.entregue from DiarioEntrega e")
+    List<Object[]> marcacoesImportacao();
 }

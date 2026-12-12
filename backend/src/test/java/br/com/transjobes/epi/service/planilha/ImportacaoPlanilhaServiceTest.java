@@ -13,6 +13,8 @@ import br.com.transjobes.epi.repository.UsuarioRepository;
 import br.com.transjobes.epi.service.EpiService;
 import br.com.transjobes.epi.service.FuncionarioService;
 import br.com.transjobes.epi.service.MovimentacaoService;
+import br.com.transjobes.epi.repository.frota.VeiculoRepository;
+import br.com.transjobes.epi.service.frota.VeiculoService;
 import jakarta.validation.Validation;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -44,6 +46,8 @@ class ImportacaoPlanilhaServiceTest {
     EpiService epiService = mock(EpiService.class);
     FuncionarioService funcionarioService = mock(FuncionarioService.class);
     MovimentacaoService movService = mock(MovimentacaoService.class);
+    VeiculoRepository veiculoRepo = mock(VeiculoRepository.class);
+    VeiculoService veiculoService = mock(VeiculoService.class);
     PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
     ImportacaoPlanilhaService service;
 
@@ -53,7 +57,7 @@ class ImportacaoPlanilhaServiceTest {
     void setUp() {
         when(txManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         service = new ImportacaoPlanilhaService(epiRepo, funcRepo, movRepo, usuarioRepo, epiService, funcionarioService,
-                movService, Validation.buildDefaultValidatorFactory().getValidator(), txManager, 5, 5000);
+                movService, veiculoRepo, veiculoService, Validation.buildDefaultValidatorFactory().getValidator(), txManager, 5, 5000);
         luva = new Epi();
         luva.setId(1L);
         luva.setCodigo("EPI-01");
@@ -192,12 +196,163 @@ class ImportacaoPlanilhaServiceTest {
         assertThat(r.avisos()).anyMatch(a -> a.contains("Coluna extra"));
     }
 
+    // ------------------------------------------------------------------ estoque: planilha operacional
+
+    /** .xlsx com várias abas (nome → linhas), na ordem dada. */
+    static byte[] xlsxAbas(Object... abaELinhas) throws Exception {
+        try (Workbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            CellStyle formatoData = wb.createCellStyle();
+            formatoData.setDataFormat(wb.getCreationHelper().createDataFormat().getFormat("dd/mm/yyyy"));
+            for (int a = 0; a < abaELinhas.length; a += 2) {
+                Sheet s = wb.createSheet((String) abaELinhas[a]);
+                Object[][] linhas = (Object[][]) abaELinhas[a + 1];
+                for (int i = 0; i < linhas.length; i++) {
+                    Row r = s.createRow(i);
+                    for (int j = 0; j < linhas[i].length; j++) {
+                        Object v = linhas[i][j];
+                        if (v == null) continue;
+                        if (v instanceof Double d) r.createCell(j).setCellValue(d);
+                        else if (v instanceof LocalDate d) {
+                            Cell c = r.createCell(j);
+                            c.setCellValue(d);
+                            c.setCellStyle(formatoData); // como o Excel grava uma data digitada
+                        }
+                        else r.createCell(j).setCellValue(v.toString());
+                    }
+                }
+            }
+            wb.write(out);
+            return out.toByteArray();
+        }
+    }
+
+    static Object[][] linhas(Object[]... l) { return l; }
+
+    Epi bota;
+
+    /** Estrutura de um controle de expedição: painel, título na linha 1, cabeçalho na linha 2, valor total da NF. */
+    byte[] expedicao() throws Exception {
+        luva.setCategoria("Proteção das Mãos");
+        luva.setValorUnitario(BigDecimal.ZERO);
+        bota = new Epi();
+        bota.setId(2L);
+        bota.setCodigo("7");
+        bota.setDescricao("Botina de Segurança");
+        bota.setCategoria("Calçado");
+        bota.setCa("999");
+        bota.setValorUnitario(new BigDecimal("80.00"));
+        bota.setObservacoes("cadastro manual");
+        bota.setAtivo(true);
+        when(epiRepo.findByAtivoTrueOrderByDescricaoAsc()).thenReturn(List.of(bota, luva));
+        when(epiRepo.todosCodigos()).thenReturn(List.of("EPI-01", "7", "48", "ANTIGO"));
+        return xlsxAbas(
+                "Dashboard", linhas(l(null, "Transjobes – Indicadores"), l("SUM de Valor_NF", 823.87)),
+                "Recebimentos", linhas(
+                        l(null, null, "Controle Recebimento"),
+                        l("Data_Recebimento", "Item", "Qtd_Solicitada", "Qtd_Recebida", "Numero_NF", "Valor_NF", "Observacoes", "Centro_Custo"),
+                        l(LocalDate.of(2025, 11, 26), "Disco De Corte 20mm x 6mm", 100d, 40d, 288689d, 237.32, null, "Almoxarifado"),
+                        l(LocalDate.of(2025, 11, 27), "  disco de corte  20MM X 6MM ", 50d, 10d, 288700d, 60d, "2ª remessa", "Almoxarifado"),
+                        l(LocalDate.of(2025, 11, 28), "LUVA", 3d, 3d, null, 30d, "NF 1", "Torno"),
+                        l(LocalDate.of(2025, 11, 28), "Silicone PU", 2d, "a confirmar", null, 40.68, null, null),
+                        l(LocalDate.of(2025, 11, 29), "Botina de segurança", 1d, 1d, null, 95d, "outra obs", null),
+                        l(LocalDate.of(2025, 11, 30), null, 1d, 1d, null, 10d, null, null)),
+                "Compras Diretas", linhas(
+                        l(null, "Controle de Compras Diretas"),
+                        l("Data Compra", "Fornecedor", "Item/Descrição", "QTD", "Valor Total (R$)", "Observações"),
+                        l(LocalDate.of(2025, 9, 24), "Auto peças", "Registro fêmea 1/4", 2d, 38d, "Torno")));
+    }
+
     @Test
-    void cabecalhoSemColunaObrigatoriaRecusaOArquivo() throws Exception {
-        byte[] arq = xlsx(l("Código", "Descrição"), l("1", "x"));
+    void estoqueFlexivelDetectaAbaCabecalhoEConsolida() throws Exception {
+        byte[] arq = expedicao();
+        var v = service.validar(ModeloPlanilha.ESTOQUE, "Expedicao.xlsx", arq);
+        assertThat(v.aba()).isEqualTo("Recebimentos");
+        assertThat(v.abas()).containsExactly("Dashboard", "Recebimentos", "Compras Diretas");
+        assertThat(v.totalLinhas()).isEqualTo(6);
+        assertThat(v.novas()).isEqualTo(2);           // disco e silicone
+        assertThat(v.complementacoes()).isEqualTo(1); // luva: valor zerado
+        assertThat(v.consolidadas()).isEqualTo(1);    // disco repetido
+        assertThat(v.semAlteracao()).isEqualTo(1);    // botina: tudo preenchido à mão
+        assertThat(v.atualizacoes()).isZero();
+        assertThat(textos(v.erros())).containsExactly("Linha 8: Descrição é obrigatório");
+        verifyNoInteractions(epiService);
+
+        var r = service.importar(ModeloPlanilha.ESTOQUE, "Expedicao.xlsx", arq);
+        assertThat(r.criadas()).isEqualTo(2);
+        assertThat(r.complementadas()).isEqualTo(1);
+        assertThat(r.consolidadas()).isEqualTo(1);
+        assertThat(r.importadas()).isEqualTo(3);
+
+        var novos = ArgumentCaptor.forClass(EpiDTO.Request.class);
+        verify(epiService, times(2)).criar(novos.capture());
+        var disco = novos.getAllValues().get(0);
+        assertThat(disco.codigo()).isEqualTo("49"); // próximo número depois do maior código numérico
+        assertThat(disco.descricao()).isEqualTo("Disco De Corte 20mm x 6mm");
+        assertThat(disco.categoria()).isEqualTo("Geral");
+        assertThat(disco.valorUnitario()).isEqualByComparingTo("5.93"); // 237,32 ÷ 40 recebidas (não as 100 pedidas)
+        assertThat(disco.observacoes()).isEqualTo("2ª remessa");         // veio da linha repetida
+        assertThat(disco.estoqueMinimo()).isZero();
+        assertThat(disco.estoqueMaximo()).isZero();
+        var silicone = novos.getAllValues().get(1);
+        assertThat(silicone.codigo()).isEqualTo("50");
+        assertThat(silicone.valorUnitario()).isEqualByComparingTo("0"); // quantidade não numérica: sem divisão
+
+        // existente: só os campos vazios/zerados; categoria, código e descrição do cadastro ficam
+        var compl = ArgumentCaptor.forClass(EpiDTO.Request.class);
+        verify(epiService).atualizar(eq(1L), compl.capture());
+        assertThat(compl.getValue().codigo()).isEqualTo("EPI-01");
+        assertThat(compl.getValue().descricao()).isEqualTo("Luva");
+        assertThat(compl.getValue().categoria()).isEqualTo("Proteção das Mãos");
+        assertThat(compl.getValue().valorUnitario()).isEqualByComparingTo("10.00");
+        assertThat(compl.getValue().observacoes()).isEqualTo("NF 1");
+        assertThat(compl.getValue().codigoBarras()).isNull(); // null = mantém
+        assertThat(compl.getValue().catalogoId()).isNull();
+        verify(epiService, never()).atualizar(eq(2L), any());
+
+        assertThat(r.avisos()).anyMatch(a -> a.contains("aba \"Recebimentos\" (cabeçalho na linha 2)"))
+                .anyMatch(a -> a.contains("2 item(ns) sem código receberam código automático (49 a 50)"))
+                .anyMatch(a -> a.contains("não muda o saldo"));
+    }
+
+    @Test
+    void estoqueFlexivelLeAAbaEscolhida() throws Exception {
+        byte[] arq = expedicao();
+        var r = service.importar(ModeloPlanilha.ESTOQUE, "Expedicao.xlsx", arq, "compras diretas");
+        assertThat(r.aba()).isEqualTo("Compras Diretas");
+        verify(epiService).criar(argThat(q -> q.descricao().equals("Registro fêmea 1/4")
+                && q.valorUnitario().compareTo(new BigDecimal("19.00")) == 0 && q.observacoes().equals("Torno")));
+
+        assertThatThrownBy(() -> service.validar(ModeloPlanilha.ESTOQUE, "Expedicao.xlsx", arq, "Inexistente"))
+                .hasMessageContaining("A aba \"Inexistente\" não existe no arquivo");
+        assertThatThrownBy(() -> service.validar(ModeloPlanilha.ESTOQUE, "Expedicao.xlsx", arq, "Dashboard"))
+                .hasMessageContaining("Coluna obrigatória não encontrada no cabeçalho: Descrição (aceita também Item, Produto, Item/Descrição)");
+    }
+
+    @Test
+    void estoqueFlexivelCodigoDaPlanilhaECodigoConflitante() throws Exception {
+        when(epiRepo.findByAtivoTrueOrderByDescricaoAsc()).thenReturn(List.of(luva));
+        byte[] arq = xlsx(
+                l("Código", "Produto", "Valor unitário (R$)", "Categoria"),
+                l("EPI-01", "Luva nova descrição", 12d, "Outra"),  // pelo código: existente, valor zerado → completa
+                l("X-1", "Capacete", 30d, "Proteção da Cabeça"),
+                l("X-2", "capacete", 31d, null),                    // mesma descrição com outro código
+                l(null, "Capacete", 29d, null));                    // repetida sem código → consolida
+        var r = service.importar(ModeloPlanilha.ESTOQUE, "e.xlsx", arq);
+        assertThat(r.criadas()).isEqualTo(1);
+        assertThat(r.complementadas()).isEqualTo(1);
+        assertThat(r.consolidadas()).isEqualTo(1);
+        verify(epiService).criar(argThat(q -> q.codigo().equals("X-1") && q.valorUnitario().compareTo(new BigDecimal("30.00")) == 0
+                && q.categoria().equals("Proteção da Cabeça")));
+        verify(epiService).atualizar(eq(1L), argThat(q -> q.descricao().equals("Luva") && q.valorUnitario().compareTo(new BigDecimal("12.00")) == 0));
+        assertThat(textos(r.erros())).containsExactly("Linha 4: a descrição \"capacete\" já aparece na linha 3 com o código X-1");
+    }
+
+    @Test
+    void cabecalhoSemDescricaoRecusaOArquivo() throws Exception {
+        byte[] arq = xlsx(l("Código", "Quantidade"), l("1", 2d));
         assertThatThrownBy(() -> service.importar(ModeloPlanilha.ESTOQUE, "e.xlsx", arq))
-                .isInstanceOf(RegraNegocioException.class)
-                .hasMessageContaining("Categoria, Estoque mínimo, Estoque máximo, Valor unitário (R$)");
+                .isInstanceOfSatisfying(RegraNegocioException.class, e ->
+                        assertThat(e.getCampos()).containsEntry("colunasFaltando", "Descrição"));
     }
 
     // ------------------------------------------------------------------ colaboradores (CSV)

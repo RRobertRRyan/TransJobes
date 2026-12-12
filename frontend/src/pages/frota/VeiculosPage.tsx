@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { BadgeCheck, CalendarClock, Cog, Download, Plus, Tractor, Truck, Wrench } from 'lucide-react';
+import { BadgeCheck, CalendarClock, Cog, Download, Plus, Tractor, Truck, Upload, Wrench } from 'lucide-react';
 import { veiculoApi } from '@/api/services';
 import { mensagemErro } from '@/api/http';
 import { useCarregar } from '@/hooks/useCarregar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import KpiCard from '@/components/ui/KpiCard';
+import ModalImportacaoPlanilha from '@/components/ui/ModalImportacaoPlanilha';
 import Card from '@/components/ui/Card';
 import DataTable, { type Coluna } from '@/components/ui/DataTable';
 import { Campo, ConfirmDialog, FormModal } from '@/components/ui/Modal';
@@ -24,7 +25,8 @@ const VAZIO: VeiculoForm = {
 };
 
 export default function VeiculosPage() {
-  const { podeFrota } = useAuth();
+  const { podeFrota, podeEditar } = useAuth();
+  const [importar, setImportar] = useState(false);
   const avisar = useToast();
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState<TipoVeiculo | ''>('');
@@ -129,7 +131,13 @@ export default function VeiculosPage() {
           <h2 style={{ margin: 0 }}>Veículos e Máquinas</h2>
           <p>Cadastro da frota, hodômetro/horímetro e revisões preventivas.</p>
         </div>
-        {podeFrota && <button className="btn btn--primario" onClick={() => abrir()}><Plus size={16} /> Novo veículo/máquina</button>}
+        {(podeFrota || podeEditar) && (
+          <div className="acoes-cabecalho">
+            {/* planilhas: só o almoxarifado (ADMIN/ALMOXARIFE), como no backend */}
+            {podeEditar && <button className="btn" onClick={() => setImportar(true)}><Upload size={16} /> Importar planilha</button>}
+            {podeFrota && <button className="btn btn--primario" onClick={() => abrir()}><Plus size={16} /> Novo veículo/máquina</button>}
+          </div>
+        )}
       </div>
 
       <div className="kpis">
@@ -250,6 +258,10 @@ export default function VeiculosPage() {
 
       <ConfirmDialog aberto={!!excluir} onCancelar={() => setExcluir(null)} onConfirmar={confirmarExclusao}
         mensagem={<>Excluir a frota <strong>{excluir?.frotaNumero} · {excluir?.equipamento}</strong>? Se houver diários de bordo ou OS, ela será apenas <strong>inativada</strong>.</>} />
+      {podeEditar && (
+        <ModalImportacaoPlanilha modulo="veiculos" aberto={importar} onFechar={() => setImportar(false)}
+          onImportado={recarregar} />
+      )}
     </>
   );
 }

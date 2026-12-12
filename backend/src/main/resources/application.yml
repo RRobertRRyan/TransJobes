@@ -35,7 +35,8 @@ spring:
   servlet:
     multipart:
       # limite do servidor web; o limite por foto (5 MB) é conferido em ArmazenamentoAnexos
-      max-file-size: 6MB
+      # e o das planilhas (app.planilhas.tamanho-max-mb) nos serviços de importação
+      max-file-size: 21MB
       max-request-size: 32MB
   jackson:
     time-zone: America/Sao_Paulo
@@ -65,8 +66,8 @@ app:
     max-por-requisicao: 5
   planilhas:
     # importação de planilhas (.xlsx/.csv): conferido no serviço, além do limite multipart acima
-    tamanho-max-mb: 5
-    max-linhas: 5000
+    tamanho-max-mb: 20
+    max-linhas: 20000
   encarregados:
     # senha do PRIMEIRO acesso de cada encarregado (mín. 12 caracteres); depois cada um troca a sua no sistema
     thiago-senha: ${ENCARREGADO_THIAGO_SENHA:}

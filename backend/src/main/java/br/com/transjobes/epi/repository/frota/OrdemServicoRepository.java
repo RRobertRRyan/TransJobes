@@ -19,4 +19,6 @@ public interface OrdemServicoRepository extends JpaRepository<OrdemServico, Long
 
     @Query("select coalesce(max(o.numero), 0) from OrdemServico o")
     int maiorNumero();
+
+    java.util.Optional<OrdemServico> findFirstByNumero(Integer numero);
 }

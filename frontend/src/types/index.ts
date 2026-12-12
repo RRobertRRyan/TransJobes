@@ -211,6 +211,8 @@ export const CATEGORIAS = [
   'Proteção Respiratória',
   'Proteção dos Membros',
   'Outros',
+  // padrão dos itens vindos de planilhas operacionais sem categoria (importação flexível do estoque)
+  'Geral',
 ];
 
 export const TIPO_LABEL: Record<TipoMovimentacao, string> = {

@@ -295,12 +295,15 @@ function alertas(epis: EpiM[]) {
 
 const rotas: [string, RegExp, Handler][] = [
   // ---- planilhas: no demo o modelo é gerado no navegador; a importação grava no banco e fica indisponível
-  ['get', /^\/planilhas\/(estoque|colaboradores|entradas)\/modelo$/, async (m) => {
+  ['get', /^\/planilhas\/(estoque|colaboradores|entradas|veiculos)\/modelo$/, async (m) => {
     const { MODELOS_PLANILHA } = await import('@/types/planilha');
     const { gerarXlsx } = await import('@/utils/xlsx');
     const mod = MODELOS_PLANILHA[m[1] as keyof typeof MODELOS_PLANILHA];
-    const cab = [...mod.obrigatorias.map((c) => `${c} *`), ...mod.opcionais];
+    const cab = mod.flexivel?.cabecalhoModelo ?? [...mod.obrigatorias.map((c) => `${c} *`), ...mod.opcionais];
     return gerarXlsx([Object.fromEntries(cab.map((c) => [c, '']))], { aba: m[1] });
+  }],
+  ['post', /^\/planilhas\/(analisar|importar)$/, () => {
+    throw regra('A conferência e a importação de planilhas usam o banco de dados e não estão disponíveis no modo demonstração.');
   }],
   ['post', /^\/planilhas\/(estoque|colaboradores|entradas)\/validar$/, () => {
     throw regra('A conferência e a importação de planilhas usam o banco de dados e não estão disponíveis no modo demonstração.');
