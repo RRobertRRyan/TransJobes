@@ -120,7 +120,7 @@ export default function FuncionariosPage() {
     { chave: 'biometriaCadastrada', titulo: 'Biometria', valor: (f) => (f.biometriaCadastrada ? 1 : 0), render: (f) => (f.biometriaCadastrada
       ? <span className="badge badge--ok" title={`Atualizada em ${f.biometriaAtualizadaEm ? new Date(f.biometriaAtualizadaEm).toLocaleString('pt-BR') : '—'}`}>Cadastrada</span>
       : <span className="badge badge--neutro">Pendente</span>) },
-    { chave: 'ativo', titulo: 'Situação', render: (f) => <AtivoBadge ativo={f.ativo} /> },
+    { chave: 'ativo', titulo: 'Situação', valor: (f) => (f.ativo ? 1 : 0), render: (f) => <AtivoBadge ativo={f.ativo} /> },
   ];
 
   const d = dash.dados;

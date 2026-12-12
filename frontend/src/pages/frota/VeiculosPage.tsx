@@ -110,7 +110,7 @@ export default function VeiculosPage() {
   const colunas: Coluna<Veiculo>[] = [
     { chave: 'frotaNumero', titulo: 'Frota nº', valor: (v) => Number(v.frotaNumero), render: (v) => <strong>F-{v.frotaNumero}</strong> },
     { chave: 'equipamento', titulo: 'Equipamento', render: (v) => <strong>{v.equipamento}</strong> },
-    { chave: 'tipo', titulo: 'Tipo', render: (v) => TIPO_VEICULO_LABEL[v.tipo] },
+    { chave: 'tipo', titulo: 'Tipo', valor: (v) => TIPO_VEICULO_LABEL[v.tipo], render: (v) => TIPO_VEICULO_LABEL[v.tipo] },
     { chave: 'marca', titulo: 'Marca / modelo', valor: (v) => v.marca, render: (v) => [v.marca, v.modelo].filter(Boolean).join(' · ') || '—' },
     { chave: 'anoFabricacao', titulo: 'Ano', numerica: true, render: (v) => v.anoFabricacao ?? '—' },
     { chave: 'placa', titulo: 'Placa', render: (v) => v.placa ?? '—' },

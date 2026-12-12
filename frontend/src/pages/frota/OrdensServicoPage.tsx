@@ -22,6 +22,8 @@ import { data, hojeISO, isoMenosMeses, moeda, numero, semVazios } from '@/utils/
 import { exportarXlsx } from '@/utils/xlsx';
 
 const ABERTAS: StatusOS[] = ['PENDENTE', 'EM_ANDAMENTO'];
+/** Ordem do fluxo da OS; na ordenação por Status o 1º clique (↓) mostra as pendentes primeiro. */
+const ORDEM_STATUS: StatusOS[] = ['PENDENTE', 'EM_ANDAMENTO', 'CONCLUIDA', 'CANCELADA'];
 
 /** Ordens de serviço de manutenção: abertura, execução, conclusão e custos. */
 export default function OrdensServicoPage() {
@@ -151,17 +153,18 @@ export default function OrdensServicoPage() {
 
   const colunas: Coluna<OrdemServico>[] = [
     { chave: 'numero', titulo: 'OS', numerica: true, render: (o) => <strong>{o.numero}</strong> },
-    { chave: 'dataAbertura', titulo: 'Abertura', render: (o) => data(o.dataAbertura) },
+    { chave: 'dataAbertura', titulo: 'Abertura', tipo: 'data', render: (o) => data(o.dataAbertura) },
     { chave: 'diasAberto', titulo: 'Dias', numerica: true, render: (o) => (
       <span style={{ color: ABERTAS.includes(o.status) && o.diasAberto > 30 ? 'var(--danger)' : undefined, fontWeight: 600 }}>{o.diasAberto}</span>) },
     { chave: 'solicitante', titulo: 'Solicitante' },
     { chave: 'descricao', titulo: 'Descrição do serviço', render: (o) => <strong>{o.descricao}</strong> },
     { chave: 'frotaNumero', titulo: 'Equipamento', valor: (o) => Number(o.frotaNumero), render: (o) => `F-${o.frotaNumero} · ${o.equipamento}` },
-    { chave: 'tipo', titulo: 'Tipo', render: (o) => (o.tipo === 'PREVENTIVA' ? 'Preventiva' : 'Corretiva') },
-    { chave: 'prioridade', titulo: 'Prioridade', render: (o) => (o.prioridade ? (
+    { chave: 'tipo', titulo: 'Tipo', valor: (o) => (o.tipo === 'PREVENTIVA' ? 'Preventiva' : 'Corretiva'), render: (o) => (o.tipo === 'PREVENTIVA' ? 'Preventiva' : 'Corretiva') },
+    // ↓ = mais urgente primeiro (1 = alta); sem prioridade fica no fim
+    { chave: 'prioridade', titulo: 'Prioridade', tipo: 'numero', valor: (o) => (o.prioridade ? 4 - o.prioridade : null), render: (o) => (o.prioridade ? (
       <span className={`badge ${o.prioridade === 1 ? 'badge--perigo' : o.prioridade === 2 ? 'badge--alerta' : 'badge--neutro'}`}>
         {PRIORIDADE_LABEL[o.prioridade]}</span>) : '—') },
-    { chave: 'status', titulo: 'Status', render: (o) => (
+    { chave: 'status', titulo: 'Status', tipo: 'numero', valor: (o) => ORDEM_STATUS.length - ORDEM_STATUS.indexOf(o.status), render: (o) => (
       <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
         <StatusOSBadge status={o.status} />
         {o.requisicoesPendentes > 0 && <span className="badge badge--info" title="Requisições com itens reservados, aguardando retirada">
@@ -169,7 +172,7 @@ export default function OrdensServicoPage() {
         {o.requisicoesAguardandoAprovacao > 0 && <span className="badge badge--alerta" title="Solicitações de materiais aguardando aprovação">
           <ClipboardCheck size={12} /> {o.requisicoesAguardandoAprovacao} p/ aprovar</span>}
       </span>) },
-    { chave: 'dataConclusao', titulo: 'Conclusão', render: (o) => data(o.dataConclusao) },
+    { chave: 'dataConclusao', titulo: 'Conclusão', tipo: 'data', render: (o) => data(o.dataConclusao) },
     { chave: 'custoTotal', titulo: 'Custo', numerica: true, render: (o) => (
       <span title={`Peças ${moeda(o.custoPecas)} (almox. ${moeda(o.custoPecasAlmoxarifado)} + externas ${moeda(o.custoPecasExterno)}) + mão de obra ${moeda(o.custoMaoObra)}`}>
         {o.custoTotal ? moeda(o.custoTotal) : '—'}

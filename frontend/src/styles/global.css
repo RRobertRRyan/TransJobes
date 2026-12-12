@@ -231,6 +231,17 @@ th svg { vertical-align: -1px; }
 td { padding: 10px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 tbody tr { transition: background .12s; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* cabeçalho ordenável (DataTable): ↑↓ discreto nas colunas inativas; ↑ ou ↓ em destaque na coluna ativa */
+.tabela-cards th:not(.th-ordenavel) { cursor: default; }
+.th-ordenavel { transition: color .12s, background .12s; }
+.th-ordenavel:hover { color: var(--text); background: color-mix(in srgb, var(--surface-2) 80%, var(--border)); }
+.th-ordenavel:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.th-ordenavel__rotulo { display: inline-flex; align-items: center; gap: 5px; }
+.th-ordenavel.num .th-ordenavel__rotulo { flex-direction: row-reverse; }
+.th-ordenavel__icone { flex-shrink: 0; opacity: .4; transition: opacity .12s; }
+.th-ordenavel:hover .th-ordenavel__icone { opacity: .75; }
+.th-ordenavel.ativa { color: var(--brand); }
+.th-ordenavel.ativa .th-ordenavel__icone { opacity: 1; }
 .paginacao { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; color: var(--muted); font-size: 12.5px; }
 .paginacao__botoes { display: flex; gap: 6px; }
 /* lista contínua (DataTable com porPagina={null}): a tabela rola dentro de uma área da altura da tela, com o cabeçalho
